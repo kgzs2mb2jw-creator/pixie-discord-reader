@@ -1,0 +1,17 @@
+node_modules/
+.pnpm-store/
+planning/
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.lockfile
+config.local.json
+data/
+exports/
+backups/
+coverage/
+.DS_Store

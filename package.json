@@ -1,0 +1,22 @@
+{
+  "name": "pixie-discord-reader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Single-server, read-only Discord collection CLI with auditable coverage and durable checkpoints",
+  "engines": {
+    "node": ">=24.17.0 <25"
+  },
+  "bin": {
+    "pixie-reader": "./src/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node scripts/check.mjs",
+    "start": "node src/cli.mjs"
+  },
+  "dependencies": {
+    "@discordjs/rest": "2.6.3"
+  },
+  "packageManager": "pnpm@11.25.0"
+}

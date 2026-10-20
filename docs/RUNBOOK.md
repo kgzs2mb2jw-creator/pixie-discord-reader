@@ -1,0 +1,40 @@
+# Operations
+
+All commands are one-shot; no daemon/schedule exists. Resolve setup gates first. Use one configured token/collector and one dedicated private encrypted data directory. Do not concurrently invoke the token through other collectors with independent rate-limit assumptions.
+
+## Pull and resume
+
+- `collect --past-hour`: freezes the last 60 minutes using creation time; same UTC boundaries across sources. Older context is not silently mixed into this range.
+- `collect --start ISO --end ISO`: bounded backfill/window. Optional repeated `--source ID` narrows scope; `--after-id`/`--before-id` are exclusive ID bounds within the time interval. ID-bounded requests are ad-hoc and cannot advance continuous checkpoints.
+- `collect --incremental --start INITIAL_ISO --end FIXED_ISO`: each source starts from its completed boundary minus one-minute overlap, deduplicates, and catches up through the frozen end. Use the same initial backfill start for later invocations. New sources backfill independently. It can run hourly after separate approval; a missed run doesn't restrict catch-up to the last hour.
+- `resume --run UUID`: resumes the same frozen run, rechecking current permissions/state. Completed valid pages aren't refetched. Known access/state changes reset affected intervals for recollection, not blind watermark advancement.
+- `status --run UUID`: stored range progress; `reports/` contains the detailed per-source manifests. A partial/unknown/failed source is not a quiet or empty source.
+- Request/time exhaustion or long cooldown returns partial continuation. Respect retry times; don't increase concurrency to evade limits. SIGINT/SIGTERM stop at safe boundaries and keep committed pages.
+
+Records and page cursors commit together. A completed continuous boundary is promoted only after successful end-of-run source verification; changed sources don't advance. End discovery failure leaves the run partial and completed page state resumable. A known partial range doesn't become a global complete result because another channel succeeded.
+
+## Read/search/export
+
+`read --link https://discord.com/channels/SERVER/CHANNEL/MESSAGE --context 10` returns the full requested message and labelled bounded context (0–49 requested per side, API's around behavior determines actual available context). Current source access/ticket classification and the content canary are checked first.
+
+`search --query TEXT --start ISO --end ISO` defaults to bounded **local** observations. `--backend auto` tries native scoped search then local fallback where supported; `--backend native` requires native availability. Literal local matching includes form/embed/component text, scans at most 100,000 saved records within the selected time/source range and reports actual counts/pause/truncation. Native totals/index results aren't exhaustive history and lack reaction fields; direct-read current evidence when needed. Never say no issue exists after a partial search.
+
+`export --run UUID --out APPROVED_DATA/exports/unique.jsonl` or explicit `--start/--end` writes a new immutable file plus manifest. Optional `--format csv` uses the wiki's parsed five-column schema. It is NOT a full metadata export. Compact manifests in chat point to files; avoid dumping a large bundle into every assistant prompt. Export run membership is a current-version resnapshot, not versioned old message text; preserve original exported files for exact historical snapshots. Export paths must remain under the approved encrypted data directory and never overwrite existing files.
+
+## Backups, restore and storage
+
+`backup --out APPROVED_DATA/backups/unique.sqlite` uses Node's SQLite backup API and checks integrity. Before relying on it, stop the collector, restore to a separate private encrypted directory as `reader.sqlite`, run `doctor`/`status`/bounded export and compare counts/checkpoints/IDs. Never overwrite an active DB or copy only a live main file while ignoring WAL. A same-volume backup doesn't protect against host loss; arrange an approved encrypted off-host copy separately (not provisioned here).
+
+WAL/FULL and one writer balance durable page commits with small batch writes. Normal automatic WAL checkpointing stays enabled. Monitor main DB **plus WAL/SHM, reports, exports and backups**; SQLite backups are not token backups. Free-space checks occur before page writes; retain headroom for restore/migration. Don't run full VACUUM every hour. Schema version 1 rejects newer-version databases rather than silently downgrade. No schema upgrade is currently needed; back up and add an explicit migration before introducing one.
+
+## Retention and deletion
+
+`deployment.retentionDays` records the approved policy; it does NOT secretly activate a deletion schedule. Operator must perform/verify approved retention and copy expiry. The provided command `purge --before ISO --confirm DELETE --copies-acknowledged` deletes messages **by creation time**; choose the correct cutoff for the agreed policy, not a guessed universal Discord rule. `purge --author ID ...` deletes that author's stored messages; it does not certify removal of every quote/mention embedded in another person's text. Inspect affected context and all external copies for a full privacy request. No privacy request should be considered fulfilled by a row-count alone.
+
+Purge marks old runs `data-purged`, removes matching run membership and checkpoints WAL with secure-delete enabled. It cannot erase already-issued files, assistant chats or off-host backups. Delete affected exports/copies or implement an approved non-resurrection/backup expiry process; never restore deleted material. No automatic raw uploads to wiki/SOV/git, and no credentials in backups. If policy cannot be met, stop collecting rather than retain indefinitely.
+
+## Busy/stale lock, token rotation and shutdown
+
+`collector.lock` prevents overlapping manual/hourly writes. It never automatically steals a stale lock. Inspect its PID/token, verify the process is no longer running on the same host, then remove only that stale lock explicitly. Do not kill unrelated processes or delete the database to clear a busy state. Short requests should use an existing labelled snapshot or wait for the active bounded run; don't enqueue unbounded jobs.
+
+On invalid token the client stops making requests. Disable `deployment.enabled`, remove any external scheduler if later installed, revoke/rotate the token in the team-owned Developer Portal, update secret provisioning, and rerun inventory/content/pilot verification. Revoking Discord access does not erase stored data; follow the approved deletion/retention plan. Report incidents via the team's documented contact process. File permissions are not isolation between bots sharing the same OS user.
