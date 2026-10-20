@@ -48,7 +48,7 @@ export function exportBundle(store, { guild, runId, start, end, sources, destina
     if (format === 'csv') yield 'ID,Author,Author ID,Content,Timestamp\r\n';
     for (const record of store.records({ guild, start, end, sources, run: runId })) {
       budget.check(); count++; oldest ??= record.message.id; newest = record.message.id;
-      yield format === 'jsonl' ? `${JSON.stringify(record)}\n` : `${[record.message.id, record.message.author.username ?? record.message.author.global_name ?? '', record.message.author.id, record.message.content, record.message.timestamp].map(csv).join(',')}\r\n`;
+      yield format === 'jsonl' ? `${JSON.stringify(record)}\n` : `${[record.message.id, record.message.author.username ?? record.message.author.global_name ?? '', record.message.author.id, record.message.content, new Date(record.message.timestamp).toISOString()].map(csv).join(',')}\r\n`;
     }
   }
   store.db.exec('BEGIN');
