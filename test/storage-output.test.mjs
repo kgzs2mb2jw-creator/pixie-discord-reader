@@ -31,6 +31,7 @@ test('JSONL/CSV round trip, integrity hash, immutable outputs and honest manifes
   assert.throws(() => exportBundle(store, { guild: GUILD, runId: run.runId, destination: file }), { code: 'OUTPUT_EXISTS' });
   const csv = join(dir, 'exports', 'a.csv'); exportBundle(store, { guild: GUILD, runId: run.runId, destination: csv, format: 'csv' });
   const parsed = parseCSV(readFileSync(csv, 'utf8')); assert.deepEqual(parsed[0], ['ID', 'Author', 'Author ID', 'Content', 'Timestamp']); assert.equal(parsed[1][3], m.content);
+  assert.equal(parsed[1][1], m.author.username, 'CSV Author must be username to match wiki raw/data schema');
 });
 test('streaming export timeout leaves no published complete file', async t => {
   const { dir, store, run } = await setup(t); const budget = new Budget(); budget.check = () => { throw new ReaderError('BUDGET_EXHAUSTED', 'fixture'); };

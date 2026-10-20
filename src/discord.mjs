@@ -1,11 +1,11 @@
 import { REST } from '@discordjs/rest';
 import { Budget, ReaderError, fail, id } from './core.mjs';
 
-export function guardRoute(route, guildId, channels, query = {}) {
+export function guardRoute(route, guildId, channels, query = {}, selfId) {
   const guild = id(guildId);
   const exact = ['/users/@me', '/oauth2/applications/@me', `/guilds/${guild}`, `/guilds/${guild}/channels`, `/guilds/${guild}/roles`, `/guilds/${guild}/threads/active`];
   if (exact.includes(route)) return;
-  if (new RegExp(`^/guilds/${guild}/members/[0-9]+$`).test(route)) return; // own ID checked by client method
+  if (selfId && route === `/guilds/${guild}/members/${selfId}`) return; // only the bot's own member record
   if (route === `/guilds/${guild}/messages/search`) {
     const list = query.channel_id;
     if (!Array.isArray(list) || !list.length || list.some(c => !channels.has(c))) fail('ROUTE_DENIED', 'Native search must be restricted to approved channels.'); return;
@@ -31,7 +31,7 @@ export class DiscordReader {
   }
   approve(channels) { this.#channels = new Set(channels.map(id)); }
   async #get(route, params = {}) {
-    guardRoute(route, this.#guild, this.#channels, params);
+    guardRoute(route, this.#guild, this.#channels, params, this.#self?.id);
     if (this.#invalid) fail('INVALID_TOKEN', 'Token rejected; stop and rotate/re-provision credentials.');
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined) for (const item of Array.isArray(v) ? v : [v]) query.append(k, String(item));
