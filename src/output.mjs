@@ -4,7 +4,14 @@ import { createHash } from 'node:crypto';
 import { Budget, errorResult, fail, uuid, within } from './core.mjs';
 import { searchable } from './records.mjs';
 
-function csv(value) { return `"${String(value ?? '').replaceAll('"', '""')}"`; }
+// OWASP CSV-injection guard: a cell starting with = + - @ TAB or CR is prefixed with ' so spreadsheets show text.
+// rawCsv=true skips this for machine ingestion (e.g. the wiki's raw/data CSVs); RFC 4180 quoting always applies.
+export const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+export function csv(value, { raw = false } = {}) {
+  let text = String(value ?? '');
+  if (!raw && FORMULA_TRIGGER.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
 export function atomicFile(path, lines) {
   if (existsSync(path)) fail('OUTPUT_EXISTS', 'Output already exists; snapshots are never overwritten.');
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -28,7 +35,7 @@ export function safeOutput(path, dataDir) {
   if (!within(actual, realpathSync(dataDir))) fail('UNSAFE_STORAGE', 'Output must stay inside the approved data directory.');
   if (existsSync(absolute)) fail('OUTPUT_EXISTS', 'Output destination already exists.'); return absolute;
 }
-export function exportBundle(store, { guild, runId, start, end, sources, destination, format = 'jsonl', budget = new Budget() }) {
+export function exportBundle(store, { guild, runId, start, end, sources, destination, format = 'jsonl', rawCsv = false, budget = new Budget() }) {
   if (!['jsonl', 'csv'].includes(format)) fail('INVALID_FORMAT', 'Choose jsonl or csv.');
   let run;
   if (runId) { run = store.run(runId); if (run.spec.guildId !== guild) fail('WRONG_SERVER', 'Export run belongs to another server.'); start ??= run.spec.start; end ??= run.spec.end; }
@@ -39,7 +46,8 @@ export function exportBundle(store, { guild, runId, start, end, sources, destina
     status: run?.status ?? 'cached-unverified', format, untrustedContent: true, observation: 'Current stored observations at export time, not original run-time versions. Fetch times are per record; this immutable file never changes.',
     selectedSourceIds: sources ?? null, request: run?.spec ?? null, collectionReport: run ? store.report(runId) : null,
     coverage: run ? store.ranges(runId).map(r => ({ sourceId: r.source, status: r.status, pages: r.pages, fetched: r.fetched })) : null,
-    csvWarning: format === 'csv' ? 'CSV is text-only; full forms/metadata require JSONL. Treat formula-leading text as untrusted when opening in spreadsheets.' : undefined };
+    csvMode: format === 'csv' ? (rawCsv ? 'raw' : 'formula-neutralised') : undefined,
+    csvWarning: format === 'csv' ? (rawCsv ? 'RAW CSV: formula-leading cells are NOT neutralised; for machine ingestion only, never open in a spreadsheet.' : 'CSV is text-only; cells starting with = + - @ TAB CR are prefixed with a single quote. Use --raw-csv for exact machine ingestion.') : undefined };
   if (run && sources?.length) {
     const collected = store.db.prepare('SELECT DISTINCT source FROM run_items WHERE run=?').all(runId).map(r => r.source);
     if (collected.some(s => !sources.includes(s))) { manifest.status = 'partial'; manifest.selectionWarning = 'Current source selection omits records from the original run; original coverage is not whole-file coverage.'; }
@@ -48,7 +56,7 @@ export function exportBundle(store, { guild, runId, start, end, sources, destina
     if (format === 'csv') yield 'ID,Author,Author ID,Content,Timestamp\r\n';
     for (const record of store.records({ guild, start, end, sources, run: runId })) {
       budget.check(); count++; oldest ??= record.message.id; newest = record.message.id;
-      yield format === 'jsonl' ? `${JSON.stringify(record)}\n` : `${[record.message.id, record.message.author.username ?? record.message.author.global_name ?? '', record.message.author.id, record.message.content, new Date(record.message.timestamp).toISOString()].map(csv).join(',')}\r\n`;
+      yield format === 'jsonl' ? `${JSON.stringify(record)}\n` : `${[record.message.id, record.message.author.username ?? record.message.author.global_name ?? '', record.message.author.id, record.message.content, new Date(record.message.timestamp).toISOString()].map(v => csv(v, { raw: rawCsv })).join(',')}\r\n`;
     }
   }
   store.db.exec('BEGIN');

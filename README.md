@@ -64,3 +64,6 @@ SQLite stores current observed records, not an immutable edit history. An **expo
 ## Review
 
 [Acceptance matrix](docs/ACCEPTANCE.md) distinguishes offline proof from pending real-server checks. No zero-loss, instant full-history, independent security review or live performance claim is made. Research informed algorithms; no third-party collector implementation was copied.
+
+### CSV formula neutralisation (Grok audit)
+By default, CSV export prefixes any cell starting with `=`, `+`, `-`, `@`, TAB or CR with a single quote (`'`), following OWASP CSV-injection guidance, so the file is safe to open in spreadsheet software. RFC 4180 quoting (every field quoted, `"` doubled, commas/newlines kept inside quotes) always applies. Pass `--raw-csv` to `export`/`pull`/`collect` with `--format csv` to get exact, unmodified text for machine ingestion, for example the Pixie wiki's `raw/data/discord-*.csv` files, which store raw text and are parsed by scripts. Never open raw CSVs in a spreadsheet. The manifest records `csvMode` (`formula-neutralised` or `raw`).
