@@ -25,6 +25,8 @@ Official sources: [panels](https://docs.tickets.bot/dashboard/ticket-panels), [t
 
 ## Separate test server selected
 
+For the user-authorized test only, `allowPostingPermissions: true` can accept ordinary inherited posting/reaction/thread-creation privileges with warnings. The collector remains GET-only; management/Admin are still blocked. This is an explicit per-config exception, not a change to Discord permissions, a production approval or a waiver of other deployment gates.
+
 The user provided test server **1480800659451154554** and reader application **1561958581408899144**. `examples/config.test.example.json` is an isolated disabled template for that target, with a distinct data-directory placeholder and empty source inventory. Copy it to the chosen host's private configuration location, choose/verify its actual encrypted persistent path, and fill only observed/approved settings. Nothing in this template activates collection or configures Pixie production (1483585682621337825).
 
 The `applicationId` guard checks the token's application response before the content canary. No token value is in the template. Do not send it in chat or save it in SOV/git. This Mac is the selected test host; the Grok box is not deployed.

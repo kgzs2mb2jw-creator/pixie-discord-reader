@@ -21,6 +21,26 @@ test('ticket categories, awaiting/overflow, explicit open/closed snapshot, stale
   assert.equal(classify(thread, cfg, { capturedAt: new Date().toISOString(), openSourceIds: [], closedSourceIds: ['5'] }).selection, 'excluded');
   assert.equal(classify(thread, cfg, { capturedAt: '2020-01-01T00:00:00Z', openSourceIds: ['5'] }).selection, 'unknown-ticket');
 });
+test('explicit posting opt-in allows ordinary writes with warning, never management/admin/owner', () => {
+  const guild = { id: GUILD, owner_id: '999' }, member = { roles: [] };
+  const posting = 64n | 2048n | (1n << 35n) | (1n << 36n) | (1n << 38n);
+  const check = (extra, opt = true, self = '3') => permissions({}, guild, [{ id: GUILD, permissions: (66560n | extra).toString() }], member, self, { allowPostingPermissions: opt });
+  assert.equal(check(posting, false).unsafe, true);
+  assert.equal(check(posting).unsafe, false); assert.equal(check(posting).postingWarning, true);
+  for (const bit of [1, 2, 3, 4, 5, 13, 28, 29, 34]) assert.equal(check(posting | (1n << BigInt(bit))).unsafe, true);
+  assert.equal(check(0n, true, '999').unsafe, true);
+});
+test('discovery posting opt-in is per-config and records warnings without changing GET routes', async t => {
+  const cfg = config(temp(t)), api = new FixtureAPI();
+  api.roles = async () => [{ id: GUILD, permissions: String(66560 + 2048) }];
+  assert.equal((await discover(api, cfg)).sources[0].selection, 'unsafe-permissions');
+  cfg.allowPostingPermissions = true;
+  const inv = await discover(api, cfg);
+  assert.equal(inv.sources[0].selection, 'included');
+  assert.equal(inv.warnings[0].code, 'POSTING_PERMISSIONS_ACCEPTED');
+  assert.ok(api.approved.includes('100'));
+  assert.throws(() => validateConfig({ ...cfg, allowPostingPermissions: 'true' }), { code: 'INVALID_CONFIG' });
+});
 test('thread discovery traverses archives with correct distinct cursor types and deduplicates active', async t => {
   const cfg = config(temp(t)), api = new FixtureAPI();
   const a = { id: '201', type: 11, parent_id: '100', thread_metadata: { archive_timestamp: '2026-10-19T02:00:00Z' } };

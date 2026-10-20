@@ -2,9 +2,10 @@ import { compareIds, errorResult, fail, id } from './core.mjs';
 
 const VIEW = 1n << 10n, HISTORY = 1n << 16n, ADMIN = 8n;
 const FORBIDDEN = 2n | 4n | 8n | 16n | 32n | 64n | 2048n | 8192n | (1n << 28n) | (1n << 29n) | (1n << 34n) | (1n << 35n) | (1n << 36n) | (1n << 38n);
+const POSTING = 64n | 2048n | (1n << 35n) | (1n << 36n) | (1n << 38n);
 const TEXT = new Set([0, 5, 10, 11, 12]);
 const CONTAINER = new Set([0, 5, 15, 16]);
-export function permissions(channel, guild, roles, member, selfId) {
+export function permissions(channel, guild, roles, member, selfId, { allowPostingPermissions = false } = {}) {
   const assigned = new Set([guild.id, ...(member.roles ?? [])]);
   let bits = roles.filter(r => assigned.has(r.id)).reduce((p, r) => p | BigInt(r.permissions), 0n);
   if ((bits & ADMIN) || guild.owner_id === selfId) return { readable: true, unsafe: true, bits: bits.toString() };
@@ -15,7 +16,11 @@ export function permissions(channel, guild, roles, member, selfId) {
   bits = (bits & ~roleOw.reduce((p, o) => p | BigInt(o.deny), 0n)) | roleOw.reduce((p, o) => p | BigInt(o.allow), 0n);
   const own = ow.find(o => o.id === selfId && Number(o.type) === 1);
   if (own) bits = (bits & ~BigInt(own.deny)) | BigInt(own.allow);
-  return { readable: (bits & (VIEW | HISTORY)) === (VIEW | HISTORY), unsafe: !!(bits & FORBIDDEN), bits: bits.toString() };
+  const postingPermissionsPresent = !!(bits & POSTING);
+  return { readable: (bits & (VIEW | HISTORY)) === (VIEW | HISTORY),
+    unsafe: !!(bits & (allowPostingPermissions ? FORBIDDEN & ~POSTING : FORBIDDEN)),
+    postingPermissionsPresent, postingWarning: postingPermissionsPresent && allowPostingPermissions,
+    bits: bits.toString() };
 }
 export function classify(source, config, ticketSnapshot, now = Date.now()) {
   const rules = config.ticketRules;
@@ -36,16 +41,17 @@ export async function discover(api, config, { ticketSnapshot, now = Date.now } =
   const self = await api.identity(); const guild = await api.guild();
   if (guild.id !== config.guildId) fail('WRONG_SERVER', 'Discord server identity did not match configuration.');
   const roles = await api.roles(); const member = await api.ownMember(); const channels = await api.channels();
+  const accessFor = channel => permissions(channel, guild, roles, member, self.id, { allowPostingPermissions: config.allowPostingPermissions === true });
   const parents = new Map(channels.map(c => [id(c.id), c]));
   const sources = new Map(), issues = [];
-  const permittedParents = channels.filter(c => CONTAINER.has(c.type) && permissions(c, guild, roles, member, self.id).readable);
+  const permittedParents = channels.filter(c => CONTAINER.has(c.type) && accessFor(c).readable);
   api.approve(permittedParents.map(c => c.id));
   const add = channel => {
     id(channel.id); if (channel.guild_id && channel.guild_id !== config.guildId) fail('WRONG_SERVER', 'Discovered a cross-server source.');
     if (!TEXT.has(channel.type)) return;
     const parent = [10, 11, 12].includes(channel.type) ? parents.get(channel.parent_id) : channel;
     if (!parent) { issues.push({ sourceId: channel.id, code: 'UNKNOWN_PARENT' }); return; }
-    const access = permissions(parent, guild, roles, member, self.id);
+    const access = accessFor(parent);
     let state = classify(channel, config, ticketSnapshot, now());
     const blockedIds = new Set([...config.excludedSourceIds, ...config.ticketRules.transcriptIds]);
     let ancestor = channel; const visited = new Set();
@@ -90,11 +96,12 @@ export async function discover(api, config, { ticketSnapshot, now = Date.now } =
   for (const expected of config.expectedSourceIds) {
     const parent = parents.get(expected);
     if (!sources.has(expected) && !parent) issues.push({ sourceId: expected, code: 'EXPECTED_SOURCE_MISSING' });
-    else if (parent && !permissions(parent, guild, roles, member, self.id).readable) issues.push({ sourceId: expected, code: 'EXPECTED_SOURCE_INACCESSIBLE' });
+    else if (parent && !accessFor(parent).readable) issues.push({ sourceId: expected, code: 'EXPECTED_SOURCE_INACCESSIBLE' });
   }
   if (config.inventoryReviewed !== true) issues.push({ code: 'INVENTORY_NOT_REVIEWED', message: 'Team must compare this list against intended scope; never-visible sources are unknown.' });
   api.approve([...sources.values()].filter(s => s.selection === 'included').map(s => s.id));
-  return { guildId: guild.id, botId: self.id, startedAt, finishedAt: new Date(now()).toISOString(), sources: [...sources.values()], containers: permittedParents.filter(c => [15, 16].includes(c.type)).map(c => ({ id: c.id, name: c.name, type: c.type })), issues };
+  return { guildId: guild.id, botId: self.id, startedAt, finishedAt: new Date(now()).toISOString(), sources: [...sources.values()], containers: permittedParents.filter(c => [15, 16].includes(c.type)).map(c => ({ id: c.id, name: c.name, type: c.type })),
+    warnings: [...sources.values()].filter(s => s.access.postingWarning).map(s => ({ sourceId: s.id, code: 'POSTING_PERMISSIONS_ACCEPTED', message: 'Operator accepted ordinary posting privileges; collector remains GET-only, but a stolen token could post.' })), issues };
 }
 export function chooseSources(inventory, selectedIds) {
   if (!selectedIds?.length) return inventory.sources;
