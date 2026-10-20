@@ -1,8 +1,8 @@
 # Authorized setup (not performed by the build)
 
-1. **App ownership:** team creates/owns a separate Discord bot application. Install in the confirmed Pixie Chess server only (`1483585682621337825`, publicly corroborated; confirm at install). Do not reuse the vendor's app ID, aki-bot token or a personal Discord account.
+1. **App ownership:** team creates/owns a separate Discord bot application. Test first in the user-selected separate server (`1480800659451154554`); Pixie production (`1483585682621337825`) is a later separate approval. Do not reuse the vendor's app ID, aki-bot token or a personal Discord account.
 2. **Least privilege:** request View Channel + Read Message History (`66560`) and enable Message Content in the actual Developer Portal. No Administrator, Manage Threads, members/presence intent, Connect, posting, DMs or ticket actions. An invite request is not proof of effective permissions. `@everyone`, roles and member overwrites can grant writes; inventory flags those sources unsafe and content reads exclude them. Deny unsafe inherited permissions for the bot. Do not broaden other staff's access to make a test pass.
-3. **Runtime/host:** establish an actual box shell route. Install compatible supported Node 24 locally to this project without modifying the shared Node 20 runtime. Verify disk persistence across provider restart/redeploy and local filesystem semantics. Grok's earlier report of CLI access is not a completed deployment check from this Mac.
+3. **Runtime/host:** the user selected this Mac for testing. Its bundled Node 24.19.0 passed offline tests; local APFS storage and FileVault On were verified. No always-on service is needed for on-demand pulls. A future box deployment needs its own runtime, persistence and encryption checks; Grok's earlier CLI-access report is not deployment verification.
 4. **Storage/privacy:** choose a dedicated mode-0700 data directory outside the repo/SOV, on verified encrypted persistent local storage. Verify encryption/access for exports/backups too. SQLite itself is NOT encrypted. Confirm purpose, assistant processing, privacy notice/contact and retention/deletion. Shared same-user agents are one trust boundary even on encrypted disk. Config booleans are operator attestations, not automated encryption/policy certification.
 5. **Configuration:** copy `examples/config.example.json` outside the repo, set real paths, approval fields, retention policy and source/ticket rules. Config may contain private canary text/IDs; don't commit it. Populate exclusions with closed-ticket transcript/log destinations and any team-denied sources. Live operations reject disabled/unchecked gates.
 6. **Token:** provision `DISCORD_BOT_TOKEN` using host secrets/a protected service environment. No token arguments, logging, git/SOV or pasted chat values. The CLI never requests a personal-account token.
@@ -27,4 +27,14 @@ Official sources: [panels](https://docs.tickets.bot/dashboard/ticket-panels), [t
 
 The user provided test server **1480800659451154554** and reader application **1561958581408899144**. `examples/config.test.example.json` is an isolated disabled template for that target, with a distinct data-directory placeholder and empty source inventory. Copy it to the chosen host's private configuration location, choose/verify its actual encrypted persistent path, and fill only observed/approved settings. Nothing in this template activates collection or configures Pixie production (1483585682621337825).
 
-The `applicationId` guard checks the token's application response before the content canary. No token value is in the template. Do not send it in chat or save it in SOV/git. Host choice and secure provisioning still need to be completed; this chat has not deployed to the Grok box or selected a local runtime for live messages.
+The `applicationId` guard checks the token's application response before the content canary. No token value is in the template. Do not send it in chat or save it in SOV/git. This Mac is the selected test host; the Grok box is not deployed.
+
+### Local test credential entry
+
+After the private configuration directory is prepared, run the following **yourself** in an interactive terminal from the checkout (do not paste the token into chat):
+
+```sh
+/bin/zsh -f scripts/set-local-test-token.zsh
+```
+
+The script reads silently and saves a mode-0600 credential under `~/Library/Application Support/Pixie Reader/test-1480800659451154554/`, outside Git/SOV. It refuses noninteractive input and overwrites, does not use token process arguments, and does not start the collector. The eventual launcher must load this credential into `DISCORD_BOT_TOKEN` without displaying it. Same-user processes can still access it; FileVault protects data at rest, not against other agents running as this user. The actual config remains disabled until the remaining privacy/access and canary setup is approved.
