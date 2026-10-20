@@ -50,7 +50,7 @@ test('native search scoped to approved channels and labels omitted reactions; fa
 });
 test('backup uses SQLite consistent backup, restore has records/checkpoints, purge requires consent', async t => {
   const { dir, store, api, cfg } = await setup(t); await collect(api, store, cfg, { ...range, incremental: true });
-  const backup = join(dir, 'backup.sqlite'); assert.equal((await makeBackup(store, backup)).integrity, 'ok'); assert.equal(verifyDatabase(backup).checkpoints, 1);
+  const backup = join(dir, 'backups', 'backup.sqlite'); assert.equal((await makeBackup(store, backup)).integrity, 'ok'); assert.equal(verifyDatabase(backup).checkpoints, 1);
   const restoreDir = join(dir, 'restore'); mkdirSync(restoreDir, { mode: 0o700 }); copyFileSync(backup, join(restoreDir, 'reader.sqlite'));
   const restored = new Store(restoreDir, { minFreeBytes: 1 }); assert.equal(restored.counts().messages, 1); assert.equal(restored.checkpoint(GUILD, '100'), range.end); restored.close();
   assert.throws(() => purge(store, { guild: GUILD, authorId: '400' }), { code: 'CONFIRMATION_REQUIRED' });

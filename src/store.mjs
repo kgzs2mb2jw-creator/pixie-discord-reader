@@ -1,6 +1,6 @@
 import { DatabaseSync, backup } from 'node:sqlite';
-import { mkdirSync, openSync, closeSync, unlinkSync, readFileSync, chmodSync, statSync, statfsSync, existsSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, openSync, closeSync, unlinkSync, readFileSync, chmodSync, statSync, statfsSync, existsSync, writeSync, fsyncSync, linkSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { fail, uuid } from './core.mjs';
 import { searchable } from './records.mjs';
 
@@ -93,6 +93,16 @@ export class Store {
   counts() { return { messages: this.db.prepare('SELECT count(*) n FROM messages').get().n, ranges: this.db.prepare('SELECT count(*) n FROM ranges').get().n, bytes: statSync(this.path).size }; }
   async backupTo(target) {
     if (existsSync(target)) fail('OUTPUT_EXISTS', 'Backup destination already exists.');
-    await backup(this.db, target); chmodSync(target, 0o600);
+    mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
+    const temporary = `${target}.${uuid()}.tmp`; const created = openSync(temporary, 'wx', 0o600); closeSync(created);
+    try {
+      await backup(this.db, temporary);
+      const check = new DatabaseSync(temporary, { readOnly: true });
+      try { if (check.prepare('PRAGMA integrity_check').all().some(r => r.integrity_check !== 'ok')) fail('BACKUP_INVALID', 'Backup failed integrity verification.'); }
+      finally { check.close(); }
+      const file = openSync(temporary, 'r'); try { fsyncSync(file); } finally { closeSync(file); }
+      linkSync(temporary, target); unlinkSync(temporary);
+      const dir = openSync(dirname(target), 'r'); try { fsyncSync(dir); } finally { closeSync(dir); }
+    } finally { try { unlinkSync(temporary); } catch { /* published or failed before file creation */ } }
   }
 }

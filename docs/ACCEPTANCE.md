@@ -6,7 +6,7 @@ This is a **fixture-tested initial implementation, not a live-certified Discord 
 
 - Node 24.19.0, bundled SQLite 3.53.3, pinned @discordjs/rest 2.6.3.
 - `pnpm check`: passed; 35 offline tests passed, 0 failures.
-- Node source coverage: 94.26% lines, 75.27% branches, 86.16% functions. Coverage is not a correctness or live-access proof.
+- Node source coverage: 94.33% lines, 75.18% branches, 86.25% functions. Coverage is not a correctness or live-access proof.
 - Production advisory query: 10 packages checked, 0 known advisories returned at check time; not a full supply-chain/security audit.
 - Clean temporary checkout installed from the frozen lockfile/offline local package cache with lifecycle scripts disabled and passed the test suite (repeated after final changes).
 
