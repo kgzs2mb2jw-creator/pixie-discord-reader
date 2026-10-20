@@ -42,6 +42,7 @@ export function within(path, root) { const r = relative(root, path); return r ==
 export function loadConfig(path) { return validateConfig(JSON.parse(readFileSync(path, 'utf8'))); }
 export function validateConfig(raw) {
   const config = structuredClone(raw); id(config.guildId);
+  if (config.applicationId !== undefined) id(config.applicationId);
   if (!isAbsolute(config.dataDir ?? '')) fail('INVALID_CONFIG', 'dataDir must be absolute and outside the repository/SOV.');
   config.dataDir = canonical(config.dataDir);
   for (const root of [process.cwd(), resolve(import.meta.dirname, '..'), resolve(process.env.HOME ?? '.', 'Vault'), '/workspace/vault']) {

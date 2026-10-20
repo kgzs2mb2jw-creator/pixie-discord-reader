@@ -1,0 +1,38 @@
+{
+  "applicationId": "1561958581408899144",
+  "guildId": "1480800659451154554",
+  "dataDir": "/absolute/private/encrypted/pixie-reader-test-1480800659451154554",
+  "initialBackfillStart": null,
+  "inventoryReviewed": false,
+  "expectedSourceIds": [],
+  "excludedSourceIds": [],
+  "contentCanary": {
+    "channelId": "REPLACE_WITH_CHANNEL_ID",
+    "messageId": "REPLACE_WITH_MESSAGE_ID",
+    "expectedText": "pixie-reader-test-1"
+  },
+  "ticketRules": {
+    "reviewed": false,
+    "categoryIds": [],
+    "threadParentIds": [],
+    "transcriptIds": [],
+    "categoriesContainOnlyOpenTickets": false,
+    "snapshotFile": null,
+    "snapshotMaxAgeSeconds": 3600
+  },
+  "limits": {
+    "maxRequests": 2000,
+    "maxSeconds": 300,
+    "minFreeBytes": 268435456
+  },
+  "deployment": {
+    "enabled": false,
+    "persistentLocalDiskVerified": false,
+    "encryptionAtRestVerified": false,
+    "privacyApproved": false,
+    "accessApproved": false,
+    "privacyUrl": null,
+    "deletionContact": null,
+    "retentionDays": null
+  }
+}

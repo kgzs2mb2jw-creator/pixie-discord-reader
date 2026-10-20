@@ -21,3 +21,10 @@ Read public docs yourself; don't ask the user to explain the product. Private se
 - Test channel claiming/unclaim/transfer and panel/category moves, thread membership/reopen transitions, old/new tickets, overflow/awaiting and transcript exclusions. Do not assign a broad write-capable support role merely to gain visibility.
 
 Official sources: [panels](https://docs.tickets.bot/dashboard/ticket-panels), [threads](https://docs.tickets.bot/dashboard/settings/thread-mode), [claiming](https://docs.tickets.bot/dashboard/settings/claiming-tickets), [open list](https://docs.tickets.bot/dashboard/tickets), [Discord permissions](https://docs.discord.com/developers/topics/permissions), [Message Content](https://support-dev.discord.com/hc/en-us/articles/6207308062871-What-are-Privileged-Intents).
+
+
+## Separate test server selected
+
+The user provided test server **1480800659451154554** and reader application **1561958581408899144**. `examples/config.test.example.json` is an isolated disabled template for that target, with a distinct data-directory placeholder and empty source inventory. Copy it to the chosen host's private configuration location, choose/verify its actual encrypted persistent path, and fill only observed/approved settings. Nothing in this template activates collection or configures Pixie production (1483585682621337825).
+
+The `applicationId` guard checks the token's application response before the content canary. No token value is in the template. Do not send it in chat or save it in SOV/git. Host choice and secure provisioning still need to be completed; this chat has not deployed to the Grok box or selected a local runtime for live messages.

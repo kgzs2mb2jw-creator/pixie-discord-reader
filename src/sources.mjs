@@ -103,6 +103,7 @@ export function chooseSources(inventory, selectedIds) {
 }
 export async function verifyContent(api, config, inventory) {
   const app = await api.application();
+  if (config.applicationId && app.id !== config.applicationId) fail('WRONG_APPLICATION', 'Provisioned token does not belong to the configured bot application.');
   if (!(BigInt(app.flags ?? 0) & ((1n << 18n) | (1n << 19n)))) fail('CONTENT_UNVERIFIED', 'Application flags do not confirm Message Content access.');
   const c = config.contentCanary;
   if (!c || typeof c.expectedText !== 'string' || !c.expectedText.length || !inventory.sources.some(s => s.id === c.channelId && s.selection === 'included')) fail('CONTENT_UNVERIFIED', 'Configure a known ordinary unmentioned user-message canary in an approved source.');

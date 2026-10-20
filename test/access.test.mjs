@@ -92,3 +92,11 @@ test('cancelled budget stops before a request or wait', async () => {
   const controller = new AbortController(); controller.abort(); const budget = new Budget({}, { signal: controller.signal });
   assert.throws(() => budget.request(), { code: 'CANCELLED' }); await assert.rejects(budget.wait(1), { code: 'CANCELLED' }); assert.equal(budget.requests, 0);
 });
+
+test('configured application identity rejects a different bot token before reading the canary', async t => {
+  const cfg = config(temp(t)); cfg.applicationId = '1561958581408899144';
+  const api = new FixtureAPI([msg(1)]); const inv = await discover(api, cfg);
+  api.application = async () => ({ id: '999', flags: 1 << 19 });
+  await assert.rejects(verifyContent(api, cfg, inv), { code: 'WRONG_APPLICATION' });
+  assert.equal(api.calls.filter(c => c.kind === 'message').length, 0);
+});

@@ -1,4 +1,5 @@
 {
+  "applicationId": "1561958581408899144",
   "guildId": "1483585682621337825",
   "dataDir": "/absolute/private/encrypted/pixie-reader-data",
   "initialBackfillStart": null,
@@ -19,7 +20,11 @@
     "snapshotFile": null,
     "snapshotMaxAgeSeconds": 3600
   },
-  "limits": { "maxRequests": 2000, "maxSeconds": 300, "minFreeBytes": 268435456 },
+  "limits": {
+    "maxRequests": 2000,
+    "maxSeconds": 300,
+    "minFreeBytes": 268435456
+  },
   "deployment": {
     "enabled": false,
     "persistentLocalDiskVerified": false,
