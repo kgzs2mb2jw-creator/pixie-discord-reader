@@ -4,9 +4,13 @@ All commands are one-shot; no daemon/schedule exists. Resolve setup gates first.
 
 ## Pull and resume
 
+**Default:** `pull --config CONFIG` collects everything new since each source's completed checkpoint through the frozen request time. No rolling-hour cutoff and no scheduled invocation. Run it after any elapsed interval. The first invocation needs `--start ISO` or config `initialBackfillStart`; the original boundary is remembered for new/failed sources. Later pulls need no start/end flags. Use `--source` to narrow the request or `--end` for an explicit stopping time; neither may create a checkpoint gap. Existing partial runs remain efficiently resumable with `resume --run UUID`; a fresh `pull` safely retries from completed source checkpoints, never treating failed work as completed.
+
+The following `collect` options are advanced/ad-hoc alternatives, not the primary workflow:
+
 - `collect --past-hour`: freezes the last 60 minutes using creation time; same UTC boundaries across sources. Older context is not silently mixed into this range.
 - `collect --start ISO --end ISO`: bounded backfill/window. Optional repeated `--source ID` narrows scope; `--after-id`/`--before-id` are exclusive ID bounds within the time interval. ID-bounded requests are ad-hoc and cannot advance continuous checkpoints.
-- `collect --incremental --start INITIAL_ISO --end FIXED_ISO`: each source starts from its completed boundary minus one-minute overlap, deduplicates, and catches up through the frozen end. Use the same initial backfill start for later invocations. New sources backfill independently. It can run hourly after separate approval; a missed run doesn't restrict catch-up to the last hour.
+- `collect --incremental --start INITIAL_ISO --end FIXED_ISO`: each source starts from its completed boundary minus one-minute overlap, deduplicates, and catches up through the frozen end. Use the same initial backfill start for later invocations. New sources backfill independently. Invocation is on demand; any elapsed gap is caught up, not restricted to the last hour.
 - `resume --run UUID`: resumes the same frozen run, rechecking current permissions/state. Completed valid pages aren't refetched. Known access/state changes reset affected intervals for recollection, not blind watermark advancement.
 - `status --run UUID`: stored range progress; `reports/` contains the detailed per-source manifests. A partial/unknown/failed source is not a quiet or empty source.
 - Request/time exhaustion or long cooldown returns partial continuation. Respect retry times; don't increase concurrency to evade limits. SIGINT/SIGTERM stop at safe boundaries and keep committed pages.

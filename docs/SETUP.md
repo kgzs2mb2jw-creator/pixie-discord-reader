@@ -8,7 +8,8 @@
 6. **Token:** provision `DISCORD_BOT_TOKEN` using host secrets/a protected service environment. No token arguments, logging, git/SOV or pasted chat values. The CLI never requests a personal-account token.
 7. **Inventory:** run `inventory`, inspect unsafe permissions, forbidden archive/source errors and expected-source omissions. Compare the generated list with the team's intended channel list and ticket inventory, then set `inventoryReviewed`/expected IDs. A bot cannot prove it has found sources it has never been allowed to see. `doctor` is offline only; it can create an empty local DB, not verify live readiness.
 8. **Message Content canary:** set a team-approved ordinary user message with exact text, no bot mention, in a permitted general text source. `verify-content` checks application flags and actual returned text; it must pass before content commands. Do not use a bot-authored/DM/mention exception as the test.
-9. **Pilot:** use a small agreed window, compare complete eligible ID sets to an independent team export/second pass, test missing access, interruption/resume and backup restore. Measure source-discovery and request/latency/disk costs. Only then approve real recurring use.
+9. **Initial history:** select `initialBackfillStart` or pass `pull --start ISO` once. Later `pull` invocations reuse completed source checkpoints and stop at the new request time, with no one-hour cutoff or default timer.
+10. **Pilot:** use a small agreed window, compare complete eligible ID sets to an independent team export/second pass, test missing access, interruption/resume and backup restore. Measure source-discovery and request/latency/disk costs. Only then approve real recurring use.
 
 ## Tickets v2 configuration
 

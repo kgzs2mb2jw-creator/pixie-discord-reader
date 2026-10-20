@@ -17,10 +17,16 @@ node src/cli.mjs --help
 
 Only `@discordjs/rest` is a direct dependency. SQLite uses Node's bundled `node:sqlite` implementation. No separate database server or native install script is required. Prefer a compatible patched Node 24 release when deploying; retest the lockfile/runtime together.
 
+## Primary workflow: on-demand incremental pulls
+
+Ask whenever you need an update: **“Pull everything new since the last pull.”** The `pull` command catches up each source from its own completed checkpoint through the time this request began. It has **no one-hour lookback limit** and no schedule. A gap of minutes, days or weeks is still caught up, subject to available history/access and the bounded run budget. Large requests return explicit partial progress and can resume; they never silently discard the older part.
+
+For the first pull only, choose `--start ISO` (or configure `initialBackfillStart`). That initial history boundary is remembered from incremental run metadata; subsequent pulls need no date flags. An optional explicit past-hour window is a separate `collect` operation, not the default.
+
 ## What it does
 
 - Enumerates text/announcement channels, forum/media posts and accessible active/public/joined-private archived threads, with per-source permission and ticket-state coverage.
-- Collects fixed `[start,end)` intervals, the past hour, explicit message-ID bounds within a time interval, or incremental deltas with source-specific checkpoints and overlap.
+- Pulls incremental deltas on demand with source-specific checkpoints and overlap; also supports arbitrary fixed `[start,end)` intervals and explicit message-ID bounds as separate ad-hoc queries.
 - Resumes interrupted pagination without duplicate messages or jumping a checkpoint across a gap.
 - Reads message links with labelled, bounded nearby context.
 - Searches saved text/form fields locally; optional native Discord search with scoped filters and honest local fallback.
@@ -36,15 +42,16 @@ First follow [SETUP](docs/SETUP.md). Keep the actual config, token, database, ex
 node src/cli.mjs inventory --config /private/reader/config.local.json
 node src/cli.mjs verify-content --config /private/reader/config.local.json
 
-node src/cli.mjs collect --config /private/reader/config.local.json --past-hour
-node src/cli.mjs collect --config /private/reader/config.local.json \
-  --incremental --start 2026-10-01T00:00:00Z --end 2026-10-20T00:00:00Z
+# First invocation: choose the initial history boundary once.
+node src/cli.mjs pull --config /private/reader/config.local.json --start 2026-10-01T00:00:00Z
+# Later, whenever requested: catch up all new data, however long since the last pull.
+node src/cli.mjs pull --config /private/reader/config.local.json
 node src/cli.mjs resume --config /private/reader/config.local.json --run RUN_UUID
 node src/cli.mjs export --config /private/reader/config.local.json --run RUN_UUID \
   --out /approved/data/exports/unique.jsonl
 ```
 
-`collect` normally writes only the database plus a small report, **not a full export every hour**. Add `--out` when a snapshot bundle is needed. A recurring operator may invoke the same bounded incremental command later; nothing schedules it automatically. Incremental `--start` is the initial backfill start and must remain at/before existing per-source checkpoints. `--past-hour` is an ad-hoc window and never advances continuous checkpoints.
+`pull` normally writes only the database plus a small report, **not a duplicate full archive on every request**. Add `--out` when a snapshot bundle is needed. Collection runs when requested; there is no default cadence or activated schedule. Incremental `--start` is the initial backfill start and must remain at/before existing per-source checkpoints. `--past-hour` is an ad-hoc window and never advances continuous checkpoints.
 
 Exit codes: **0** requested operation succeeded, **2** partial/uncertified result, **1** rejected/failed. Machine-readable stdout; safe errors on stderr. Search/local cache operations explicitly label coverage and are not whole-server completeness proofs. Use [RUNBOOK](docs/RUNBOOK.md) and [SECURITY](docs/SECURITY.md) before live operation.
 

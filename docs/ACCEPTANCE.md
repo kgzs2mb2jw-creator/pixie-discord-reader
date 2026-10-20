@@ -10,6 +10,10 @@ This is a **fixture-tested initial implementation, not a live-certified Discord 
 - Production advisory query: 10 packages checked, 0 known advisories returned at check time; not a full supply-chain/security audit.
 - Clean temporary checkout installed from the frozen lockfile/offline local package cache with lifecycle scripts disabled and passed the test suite (repeated after final changes).
 
+## On-demand workflow correction
+
+The primary command is now `pull`: per-source checkpoint catch-up through the request time, on demand, with no one-hour lookback or schedule. The first history boundary is supplied once/configured and then reused from incremental run metadata. Four additional fixtures prove first-run explicit start, multi-day catch-up, saved bootstrap/source filters and newly visible source backfill. CLI checks also reject mixing `pull` with a rolling-hour query. Current suite: **39 passing offline tests**; the earlier coverage figures above describe the original 35-test build, not a fresh coverage measurement for this update.
+
 ## Automated checks
 
 Run `pnpm check` and `pnpm test`. Tests use temporary synthetic SQLite data and in-process mock APIs; the real pinned REST adapter is also exercised against a fake fetch response to verify fixed-origin GET/Bot headers/redirect handling without network access.

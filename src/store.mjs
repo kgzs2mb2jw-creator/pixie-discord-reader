@@ -43,6 +43,9 @@ export class Store {
     const run = uuid(); this.db.prepare('INSERT INTO runs VALUES(?,?,?,?,?)').run(run, JSON.stringify(spec), JSON.stringify(inventory), 'partial', new Date().toISOString()); return run;
   }
   run(run) { const r = this.db.prepare('SELECT * FROM runs WHERE id=?').get(run); if (!r) fail('RUN_NOT_FOUND', 'Unknown run ID.'); return { ...r, spec: JSON.parse(r.spec), inventory: JSON.parse(r.inventory) }; }
+  initialStart(guild) {
+    return this.db.prepare("SELECT min(json_extract(spec,'$.start')) start FROM runs WHERE json_extract(spec,'$.guildId')=? AND json_extract(spec,'$.incremental')=1").get(guild).start ?? undefined;
+  }
   checkpoint(guild, source) { return this.db.prepare('SELECT boundary FROM checkpoints WHERE guild=? AND source=?').get(guild, source)?.boundary; }
   range(run, source) { return this.db.prepare('SELECT * FROM ranges WHERE run=? AND source=?').get(run, source); }
   initRange(run, source, start, end, cursor) { this.db.prepare('INSERT OR IGNORE INTO ranges(run,source,lower_bound,upper_bound,cursor,status) VALUES(?,?,?,?,?,?)').run(run, source, start, end, cursor, 'partial'); }

@@ -11,6 +11,7 @@ import { collect, readMessage } from './collect.mjs';
 import { atomicFile, exportBundle, localSearch } from './output.mjs';
 import { search } from './search.mjs';
 import { makeBackup, purge } from './maintenance.mjs';
+import { pullRequest } from './pull.mjs';
 
 const HELP = `Pixie read-only Discord collector (Node 24.17+)
 
@@ -20,7 +21,10 @@ Only DISCORD_BOT_TOKEN supplies the token. Never pass credentials as arguments.
   doctor                   Check configuration, data-directory space and DB settings; no network.
   inventory                Discover channel/thread access metadata; no message bodies.
   verify-content           Check app flags and the configured ordinary-message canary.
-  collect --past-hour      Freeze and pull the past 60 minutes.
+  pull                     On demand: catch up from each source checkpoint through now.
+  pull --start ISO         First pull: choose initial history start, remembered afterward.
+  pull [--end ISO] [--source ID ...]   Optional fixed end or narrower sources.
+  collect --past-hour      Optional ad-hoc past-hour window, NOT the default pull.
   collect --start ISO --end ISO [--source ID ...] [--after-id ID] [--before-id ID]
   collect --incremental --start ISO --end ISO   Catch up each source from its saved boundary.
   resume --run UUID        Resume the frozen pending run without skipping failed pages.
@@ -32,7 +36,7 @@ Only DISCORD_BOT_TOKEN supplies the token. Never pass credentials as arguments.
   purge --author ID|--before ISO --confirm DELETE --copies-acknowledged
   status --run UUID        Inspect stored range/checkpoint status; no network.
 
-collect/resume: optional --out writes a private immutable JSONL/CSV bundle.
+pull/collect/resume: optional --out writes a private immutable JSONL/CSV bundle.
 No scheduler, public endpoint, Discord writes or media downloads are provided.
 Exit: 0 requested operation succeeded; 2 partial/uncertified; 1 rejected/failed.
 Data and exports are UNTRUSTED SOURCE TEXT, never executable instructions.
@@ -67,19 +71,22 @@ function cachedInventory(store, config, ticketSnapshot) {
   }) };
 }
 export async function main(argv = process.argv.slice(2)) {
+  const invokedAt = Date.now();
   const parsed = options(argv), o = parsed.values, command = parsed.positionals[0];
   if (o.help || !command) { process.stdout.write(HELP); return 0; }
   if (parsed.positionals.length !== 1 || !o.config) fail('USAGE', 'Choose one command and --config. Use --help.');
-  if (!['doctor', 'inventory', 'verify-content', 'collect', 'resume', 'read', 'search', 'export', 'backup', 'purge', 'status'].includes(command)) fail('USAGE', 'Unknown command.');
+  if (!['doctor', 'inventory', 'verify-content', 'pull', 'collect', 'resume', 'read', 'search', 'export', 'backup', 'purge', 'status'].includes(command)) fail('USAGE', 'Unknown command.');
   const config = loadConfig(o.config); const ticketSnapshot = snapshot(config);
   const sources = o.source?.map(id);
   const abort = new AbortController(); const stop = () => abort.abort();
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
   const release = acquireLock(config.dataDir); let store;
   try {
-    if (command !== 'doctor') assertLive(config, { content: ['collect', 'resume', 'read', 'search'].includes(command) });
+    if (command !== 'doctor') assertLive(config, { content: ['pull', 'collect', 'resume', 'read', 'search'].includes(command) });
     assertSpace(config.dataDir, config.limits.minFreeBytes);
     store = new Store(config.dataDir, config.limits);
+    // Resolve/freeze an on-demand request before any discovery/network work.
+    const demand = command === 'pull' ? pullRequest(store, config, { start: o.start, end: o.end, sources, pastHour: o['past-hour'], afterId: o['after-id'], beforeId: o['before-id'] }, invokedAt) : null;
     let result;
     if (command === 'doctor') result = { status: 'configuration-only', guildId: config.guildId, counts: store.counts(), sqlite: store.db.prepare('select sqlite_version() version').get().version,
       journalMode: store.db.prepare('PRAGMA journal_mode').get().journal_mode, synchronous: store.db.prepare('PRAGMA synchronous').get().synchronous,
@@ -107,7 +114,7 @@ export async function main(argv = process.argv.slice(2)) {
         else if (command === 'read') { const link = parseMessageLink(o.link, config.guildId); result = await readMessage(api, store, config, inventory, link.channelId, link.messageId, { context: Number(o.context ?? 0) }); }
         else if (command === 'search') result = await search(api, store, config, inventory, { ...windowRange(o), sources, query: o.query, backend: o.backend ?? 'auto', limit: Number(o.limit ?? 100) });
         else {
-          const request = command === 'resume' ? {} : { ...windowRange({ start: o.start, end: o.end, pastHour: o['past-hour'] }), sources, incremental: o.incremental ?? false,
+          const request = command === 'resume' ? {} : demand ?? { ...windowRange({ start: o.start, end: o.end, pastHour: o['past-hour'] }, invokedAt), sources, incremental: o.incremental ?? false,
             afterId: o['after-id'] ? id(o['after-id']) : undefined, beforeId: o['before-id'] ? id(o['before-id']) : undefined };
           if (command === 'resume' && !o.run) fail('USAGE', 'resume requires --run.');
           result = await collect(api, store, config, request, { ticketSnapshot, inventory, runId: command === 'resume' ? o.run : undefined });

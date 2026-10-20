@@ -1,6 +1,7 @@
 {
   "guildId": "1483585682621337825",
   "dataDir": "/absolute/private/encrypted/pixie-reader-data",
+  "initialBackfillStart": null,
   "inventoryReviewed": false,
   "expectedSourceIds": [],
   "excludedSourceIds": [],

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { config, temp } from './fixtures.mjs';
 function cli(args, env = {}) { return spawnSync(process.execPath, ['src/cli.mjs', ...args], { encoding: 'utf8', env: { ...process.env, DISCORD_BOT_TOKEN: '', ...env } }); }
 test('CLI help/doctor work without network, live command fails closed, token arguments never echoed', t => {
-  assert.equal(cli(['--help']).status, 0);
+  const help = cli(['--help']); assert.equal(help.status, 0); assert.ok(help.stdout.includes('pull                     On demand')); 
   const cfg = config(temp(t)), file = join(temp(t), 'config.json'); writeFileSync(file, JSON.stringify(cfg));
   const doctor = cli(['doctor', '--config', file]); assert.equal(doctor.status, 2); assert.equal(JSON.parse(doctor.stdout).journalMode, 'wal');
   const live = cli(['inventory', '--config', file]); assert.equal(live.status, 1); assert.equal(JSON.parse(live.stderr).error.code, 'LIVE_NOT_APPROVED');
@@ -19,6 +19,7 @@ test('offline CLI status/search/export/backup/purge use synthetic saved data, re
   cfg.deployment = { enabled: true, persistentLocalDiskVerified: true, encryptionAtRestVerified: true, privacyApproved: true, accessApproved: true, privacyUrl: 'https://example.invalid/privacy', deletionContact: 'synthetic test contact', retentionDays: 30 };
   writeFileSync(file, JSON.stringify(cfg));
   const store = new Store(dir, { minFreeBytes: 1 }); const r = await collect(new FixtureAPI([msg(1)]), store, cfg, { start: START, end: START + 1000, incremental: true }); store.close();
+  const invalidPull = cli(['pull', '--config', file, '--past-hour']); assert.equal(invalidPull.status, 1); assert.equal(JSON.parse(invalidPull.stderr).error.code, 'INVALID_RANGE');
   const status = cli(['status', '--config', file, '--run', r.runId]); assert.equal(status.status, 0); assert.equal(JSON.parse(status.stdout).status, 'complete');
   const search = cli(['search', '--config', file, '--query', 'message', '--start', new Date(START).toISOString(), '--end', new Date(START + 1000).toISOString()]); assert.equal(search.status, 2); assert.equal(JSON.parse(search.stdout).scanned, 1);
   const exported = cli(['export', '--config', file, '--run', r.runId, '--out', join(dir, 'snapshot.jsonl')]); assert.equal(exported.status, 0); assert.equal(JSON.parse(exported.stdout).records, 1);
