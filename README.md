@@ -21,7 +21,7 @@ Only `@discordjs/rest` is a direct dependency. SQLite uses Node's bundled `node:
 
 Ask whenever you need an update: **“Pull everything new since the last pull.”** The `pull` command catches up each source from its own completed checkpoint through the time this request began. It has **no one-hour lookback limit** and no schedule. A gap of minutes, days or weeks is still caught up, subject to available history/access and the bounded run budget. Large requests return explicit partial progress and can resume; they never silently discard the older part.
 
-For the first pull only, choose `--start ISO` (or configure `initialBackfillStart`). That initial history boundary is remembered from incremental run metadata; subsequent pulls need no date flags. An optional explicit past-hour window is a separate `collect` operation, not the default.
+For the first pull only, choose `--start ISO` (or configure `initialBackfillStart`). Overlap may re-fetch a few saved messages for reconciliation, but incremental run exports contain only the new interval—not repeated overlap messages. That initial history boundary is remembered from incremental run metadata; subsequent pulls need no date flags. An optional explicit past-hour window is a separate `collect` operation, not the default.
 
 ## What it does
 

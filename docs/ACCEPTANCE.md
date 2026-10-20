@@ -12,7 +12,7 @@ This is a **fixture-tested initial implementation, not a live-certified Discord 
 
 ## On-demand workflow correction
 
-The primary command is now `pull`: per-source checkpoint catch-up through the request time, on demand, with no one-hour lookback or schedule. The first history boundary is supplied once/configured and then reused from incremental run metadata. Four additional fixtures prove first-run explicit start, multi-day catch-up, saved bootstrap/source filters and newly visible source backfill. CLI checks also reject mixing `pull` with a rolling-hour query. Current suite: **39 passing offline tests**; the earlier coverage figures above describe the original 35-test build, not a fresh coverage measurement for this update.
+The primary command is now `pull`: per-source checkpoint catch-up through the request time, on demand, with no one-hour lookback or schedule. The first history boundary is supplied once/configured and then reused from incremental run metadata. Additional fixtures prove first-run explicit start, multi-day catch-up, saved bootstrap/source filters and newly visible source backfill. CLI checks also reject mixing `pull` with a rolling-hour query. An overlap fixture verifies that refreshed old records do not reappear as new messages in incremental exports. Current suite: **40 passing offline tests**; the earlier coverage figures above describe the original 35-test build, not a fresh coverage measurement for this update.
 
 ## Automated checks
 

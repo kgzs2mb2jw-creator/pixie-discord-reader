@@ -38,3 +38,15 @@ test('new sources backfill from remembered initial start, not last-hour or anoth
   const next = await collect(api, store, cfg, pullRequest(store, cfg, {}, FIRST + 7 * DAY));
   assert.equal(next.status, 'complete'); assert.equal(store.counts().messages, 2); assert.equal(store.range(next.runId, '101').lower_bound, FIRST);
 });
+test('overlap refreshes old records but incremental exports include only newly collected interval', async t => {
+  const { cfg, store } = setup(t);
+  const old = msg(1, '100', FIRST + 1000), fresh = msg(2, '100', FIRST + 2000);
+  const api = new FixtureAPI([old, fresh]);
+  await collect(api, store, cfg, pullRequest(store, cfg, { start: new Date(FIRST).toISOString() }, FIRST + 1500));
+  old.content = 'refreshed old observation';
+  const next = await collect(api, store, cfg, pullRequest(store, cfg, {}, FIRST + 3000));
+  const delta = [...store.records({ guild: GUILD, start: FIRST, end: FIRST + 3000, run: next.runId })];
+  assert.equal(delta.length, 1); assert.equal(delta[0].message.id, fresh.id);
+  assert.equal(store.counts().messages, 2);
+  assert.equal([...store.records({ guild: GUILD, start: FIRST, end: FIRST + 1500 })][0].message.content, old.content);
+});

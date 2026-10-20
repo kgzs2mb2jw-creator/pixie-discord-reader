@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { config, temp } from './fixtures.mjs';
 function cli(args, env = {}) { return spawnSync(process.execPath, ['src/cli.mjs', ...args], { encoding: 'utf8', env: { ...process.env, DISCORD_BOT_TOKEN: '', ...env } }); }
 test('CLI help/doctor work without network, live command fails closed, token arguments never echoed', t => {
-  const help = cli(['--help']); assert.equal(help.status, 0); assert.ok(help.stdout.includes('pull                     On demand')); 
+  const help = cli(['--help']); assert.equal(help.status, 0); assert.ok(help.stdout.includes('pull                     On demand'));
   const cfg = config(temp(t)), file = join(temp(t), 'config.json'); writeFileSync(file, JSON.stringify(cfg));
   const doctor = cli(['doctor', '--config', file]); assert.equal(doctor.status, 2); assert.equal(JSON.parse(doctor.stdout).journalMode, 'wal');
   const live = cli(['inventory', '--config', file]); assert.equal(live.status, 1); assert.equal(JSON.parse(live.stderr).error.code, 'LIVE_NOT_APPROVED');

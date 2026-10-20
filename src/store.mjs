@@ -57,10 +57,12 @@ export class Store {
       membership?.run(run, r.sourceId, r.message.id);
     }
   }
-  savePage(run, source, records, cursor, fetched) {
+  savePage(run, source, records, cursor, fetched, membershipStart = -Infinity) {
     assertSpace(this.dir, this.minFreeBytes);
     this.transaction(() => {
-      this.putRecords(records, run);
+      this.putRecords(records);
+      const membership = this.db.prepare('INSERT OR IGNORE INTO run_items VALUES(?,?,?)');
+      for (const record of records) if (Date.parse(record.message.timestamp) >= membershipStart) membership.run(run, source, record.message.id);
       this.db.prepare("UPDATE ranges SET cursor=?,pages=pages+1,fetched=fetched+?,error=NULL,status='partial' WHERE run=? AND source=?").run(cursor, fetched, run, source);
     });
   }

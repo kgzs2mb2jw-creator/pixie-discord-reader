@@ -27,7 +27,7 @@ export async function collectSource(api, store, runId, source, spec) {
       return t >= state.lower_bound && t < spec.end && (!spec.afterId || compareIds(m.id, spec.afterId) > 0);
     }).map(m => normalize(m, source, guild));
     // Page content + cursor commit together. Replayed pages are harmless upserts.
-    store.savePage(runId, source.id, records, last, page.length);
+    store.savePage(runId, source.id, records, last, page.length, spec.incremental ? (spec.deltaStarts?.[source.id] ?? previous ?? spec.start) : state.lower_bound);
     const exhausted = !page.length || page.some(m => Date.parse(m.timestamp) < state.lower_bound || (spec.afterId && compareIds(m.id, spec.afterId) <= 0));
     if (exhausted) {
       store.completeRange(runId, source.id); return;
@@ -43,6 +43,7 @@ export async function collect(api, store, config, request, { ticketSnapshot, inv
   if (spec.incremental && (spec.afterId || spec.beforeId)) fail('INVALID_RANGE', 'ID-bounded ad-hoc requests cannot advance continuous checkpoints.');
   const current = inventory ?? await discover(api, config, { ticketSnapshot, now });
   store.recordInventory(current);
+  if (!prior && spec.incremental) spec.deltaStarts = Object.fromEntries(current.sources.map(s => [s.id, store.checkpoint(config.guildId, s.id) ?? spec.start]));
   runId ??= store.createRun(spec, current);
   const union = new Map(current.sources.map(s => [s.id, s]));
   for (const old of prior?.inventory.sources ?? []) if (!union.has(old.id)) union.set(old.id, { ...old, selection: 'inaccessible' });
@@ -57,7 +58,7 @@ export async function collect(api, store, config, request, { ticketSnapshot, inv
       await collectSource(api, store, runId, source, spec);
       const r = store.range(runId, source.id); const count = store.db.prepare('SELECT count(*) n FROM run_items WHERE run=? AND source=?').get(runId, source.id).n;
       report.sources.push({ sourceId: source.id, status: count ? 'complete-with-records' : 'complete-empty', messages: count, pages: r.pages, fetched: r.fetched, cursor: r.cursor,
-        actualStart: new Date(r.lower_bound).toISOString(), end: new Date(r.upper_bound).toISOString() });
+        actualStart: new Date(r.lower_bound).toISOString(), deltaStart: new Date(spec.incremental ? (spec.deltaStarts?.[source.id] ?? spec.start) : r.lower_bound).toISOString(), end: new Date(r.upper_bound).toISOString() });
     } catch (e) {
       const error = errorResult(e);
       if (store.range(runId, source.id)) store.rangeError(runId, source.id, error);
