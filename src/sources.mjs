@@ -1,10 +1,20 @@
 import { compareIds, errorResult, fail, id } from './core.mjs';
 
 const VIEW = 1n << 10n, HISTORY = 1n << 16n, ADMIN = 8n;
-const FORBIDDEN = 2n | 4n | 8n | 16n | 32n | 64n | 2048n | 8192n | (1n << 28n) | (1n << 29n) | (1n << 34n) | (1n << 35n) | (1n << 36n) | (1n << 38n);
-const POSTING = 64n | 2048n | (1n << 35n) | (1n << 36n) | (1n << 38n);
+const mask = bits => bits.reduce((value, bit) => value | (1n << BigInt(bit)), 0n);
+const POSTING = mask([6, 11, 12, 35, 36, 38, 46, 49]);
+// Include moderation/events/expressions/nickname/voice-management/pinning,
+// not only the older role/channel/message management flags.
+const MANAGEMENT = mask([1, 2, 3, 4, 5, 13, 22, 23, 24, 27, 28, 29, 30, 33, 34, 40, 43, 44, 48, 51]);
+const FORBIDDEN = MANAGEMENT | POSTING;
 const TEXT = new Set([0, 5, 10, 11, 12]);
 const CONTAINER = new Set([0, 5, 15, 16]);
+export function permissionRisk(bits, { allowPostingPermissions = false } = {}) {
+  bits = BigInt(bits);
+  const postingPermissionsPresent = !!(bits & POSTING);
+  return { unsafe: !!(bits & (allowPostingPermissions ? MANAGEMENT : FORBIDDEN)),
+    postingPermissionsPresent, postingWarning: postingPermissionsPresent && allowPostingPermissions };
+}
 export function permissions(channel, guild, roles, member, selfId, { allowPostingPermissions = false } = {}) {
   const assigned = new Set([guild.id, ...(member.roles ?? [])]);
   let bits = roles.filter(r => assigned.has(r.id)).reduce((p, r) => p | BigInt(r.permissions), 0n);
@@ -16,11 +26,8 @@ export function permissions(channel, guild, roles, member, selfId, { allowPostin
   bits = (bits & ~roleOw.reduce((p, o) => p | BigInt(o.deny), 0n)) | roleOw.reduce((p, o) => p | BigInt(o.allow), 0n);
   const own = ow.find(o => o.id === selfId && Number(o.type) === 1);
   if (own) bits = (bits & ~BigInt(own.deny)) | BigInt(own.allow);
-  const postingPermissionsPresent = !!(bits & POSTING);
   return { readable: (bits & (VIEW | HISTORY)) === (VIEW | HISTORY),
-    unsafe: !!(bits & (allowPostingPermissions ? FORBIDDEN & ~POSTING : FORBIDDEN)),
-    postingPermissionsPresent, postingWarning: postingPermissionsPresent && allowPostingPermissions,
-    bits: bits.toString() };
+    ...permissionRisk(bits, { allowPostingPermissions }), bits: bits.toString() };
 }
 export function classify(source, config, ticketSnapshot, now = Date.now()) {
   const rules = config.ticketRules;
@@ -44,7 +51,16 @@ export async function discover(api, config, { ticketSnapshot, now = Date.now } =
   const accessFor = channel => permissions(channel, guild, roles, member, self.id, { allowPostingPermissions: config.allowPostingPermissions === true });
   const parents = new Map(channels.map(c => [id(c.id), c]));
   const sources = new Map(), issues = [];
-  const permittedParents = channels.filter(c => CONTAINER.has(c.type) && accessFor(c).readable);
+  const blockedIds = new Set([...config.excludedSourceIds, ...config.ticketRules.transcriptIds]);
+  const excludedAncestor = channel => {
+    const visited = new Set();
+    while (channel && !visited.has(channel.id)) {
+      if (blockedIds.has(channel.id)) return true;
+      visited.add(channel.id); channel = parents.get(channel.parent_id);
+    }
+    return false;
+  };
+  const permittedParents = channels.filter(c => CONTAINER.has(c.type) && accessFor(c).readable && !excludedAncestor(c));
   api.approve(permittedParents.map(c => c.id));
   const add = channel => {
     id(channel.id); if (channel.guild_id && channel.guild_id !== config.guildId) fail('WRONG_SERVER', 'Discovered a cross-server source.');
@@ -97,6 +113,7 @@ export async function discover(api, config, { ticketSnapshot, now = Date.now } =
     const parent = parents.get(expected);
     if (!sources.has(expected) && !parent) issues.push({ sourceId: expected, code: 'EXPECTED_SOURCE_MISSING' });
     else if (parent && !accessFor(parent).readable) issues.push({ sourceId: expected, code: 'EXPECTED_SOURCE_INACCESSIBLE' });
+    else if (parent && !TEXT.has(parent.type) && ![4, 15, 16].includes(parent.type)) issues.push({ sourceId: expected, code: 'EXPECTED_SOURCE_UNSUPPORTED', channelType: parent.type });
   }
   if (config.inventoryReviewed !== true) issues.push({ code: 'INVENTORY_NOT_REVIEWED', message: 'Team must compare this list against intended scope; never-visible sources are unknown.' });
   api.approve([...sources.values()].filter(s => s.selection === 'included').map(s => s.id));
@@ -108,13 +125,18 @@ export function chooseSources(inventory, selectedIds) {
   const wanted = new Set(selectedIds.map(id));
   return [...wanted].map(sourceId => inventory.sources.find(s => s.id === sourceId) ?? { id: sourceId, selection: 'inaccessible', access: { readable: false }, ticketState: 'unknown' });
 }
-export async function verifyContent(api, config, inventory) {
+export async function verifyApplication(api, config) {
   const app = await api.application();
   if (config.applicationId && app.id !== config.applicationId) fail('WRONG_APPLICATION', 'Provisioned token does not belong to the configured bot application.');
+  return app;
+}
+export async function verifyContent(api, config, inventory) {
+  const app = await verifyApplication(api, config);
   if (!(BigInt(app.flags ?? 0) & ((1n << 18n) | (1n << 19n)))) fail('CONTENT_UNVERIFIED', 'Application flags do not confirm Message Content access.');
   const c = config.contentCanary;
   if (!c || typeof c.expectedText !== 'string' || !c.expectedText.length || !inventory.sources.some(s => s.id === c.channelId && s.selection === 'included')) fail('CONTENT_UNVERIFIED', 'Configure a known ordinary unmentioned user-message canary in an approved source.');
   const m = await api.message(id(c.channelId), id(c.messageId));
+  if (m.id !== c.messageId || m.channel_id !== c.channelId || (config.guildId && m.guild_id && m.guild_id !== config.guildId)) fail('CONTENT_UNVERIFIED', 'Canary response identity did not match the requested server/channel/message.');
   if (m.author?.bot || m.webhook_id || m.author?.id === inventory.botId || m.mentions?.some(u => u.id === inventory.botId) || m.content !== c.expectedText) fail('CONTENT_UNVERIFIED', 'Ordinary unmentioned user-message canary did not match.');
   return { verified: true, checkedAt: new Date().toISOString() };
 }

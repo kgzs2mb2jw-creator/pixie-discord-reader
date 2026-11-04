@@ -51,7 +51,10 @@ function keychainCredential() {
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000, maxBuffer: 16384 }).replace(/\r?\n$/, '');
   } catch { fail('TOKEN_REQUIRED', 'No usable dedicated Pixie credential. Existing Grok/Trueo credentials are never selected.'); }
 }
-export function localCredential(home = homedir(), { keychain = keychainCredential } = {}) {
+export function localCredential(home = homedir(), { keychain = keychainCredential, authorized = false } = {}) {
+  // File existence and previous test use are never authorization. Fail before
+  // inspecting a credential path or starting the Keychain helper.
+  if (authorized !== true) fail('LOCAL_ACCESS_NOT_APPROVED', 'Codex credential use is on hold until the human explicitly approves it; no credential was loaded.');
   // Reuse the already-provisioned Pixie-only private file; do not copy/migrate it.
   const existing = localProfile('test', home), path = join(existing.base, 'bot-token');
   let token, source;

@@ -1,24 +1,32 @@
 import { openSync, closeSync, writeSync, fsyncSync, mkdirSync, linkSync, unlinkSync, existsSync, realpathSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, resolve, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Budget, errorResult, fail, uuid, within } from './core.mjs';
 import { searchable } from './records.mjs';
 
 // OWASP CSV-injection guard: a cell starting with = + - @ TAB or CR is prefixed with ' so spreadsheets show text.
 // rawCsv=true skips this for machine ingestion (e.g. the wiki's raw/data CSVs); RFC 4180 quoting always applies.
-export const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+export const FORMULA_TRIGGER = /^[ \u00a0\ufeff]*[=+\-@\t\r\n＝＋－＠]/u;
 export function csv(value, { raw = false } = {}) {
   let text = String(value ?? '');
   if (!raw && FORMULA_TRIGGER.test(text)) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
-export function atomicFile(path, lines) {
+export function atomicFile(path, lines, { write = writeSync } = {}) {
   if (existsSync(path)) fail('OUTPUT_EXISTS', 'Output already exists; snapshots are never overwritten.');
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const tmp = `${path}.${uuid()}.tmp`; const hash = createHash('sha256'); let fd;
   try {
     fd = openSync(tmp, 'wx', 0o600);
-    for (const line of lines) { const b = Buffer.from(line, 'utf8'); writeSync(fd, b); hash.update(b); }
+    for (const line of lines) {
+      const b = Buffer.from(line, 'utf8'); let offset = 0;
+      while (offset < b.length) {
+        const n = write(fd, b, offset, b.length - offset);
+        if (!Number.isInteger(n) || n <= 0 || n > b.length - offset) fail('OUTPUT_WRITE_STALLED', 'Output write did not make valid progress.');
+        offset += n;
+      }
+      hash.update(b);
+    }
     fsyncSync(fd); closeSync(fd); fd = undefined;
     // Hard-link publication is atomic and refuses to overwrite a concurrently-created file.
     linkSync(tmp, path); unlinkSync(tmp);
@@ -31,7 +39,7 @@ export function safeOutput(path, dataDir) {
   // All raw exports/backups stay in the approved encrypted data tree.
   let parent = dirname(absolute);
   while (!existsSync(parent)) parent = dirname(parent);
-  const actual = resolve(realpathSync(parent), absolute.slice(parent.length + 1));
+  const actual = resolve(realpathSync(parent), relative(parent, absolute));
   if (!within(actual, realpathSync(dataDir))) fail('UNSAFE_STORAGE', 'Output must stay inside the approved data directory.');
   if (existsSync(absolute)) fail('OUTPUT_EXISTS', 'Output destination already exists.'); return absolute;
 }
@@ -47,7 +55,7 @@ export function exportBundle(store, { guild, runId, start, end, sources, destina
     selectedSourceIds: sources ?? null, request: run?.spec ?? null, collectionReport: run ? store.report(runId) : null,
     coverage: run ? store.ranges(runId).map(r => ({ sourceId: r.source, status: r.status, pages: r.pages, fetched: r.fetched })) : null,
     csvMode: format === 'csv' ? (rawCsv ? 'raw' : 'formula-neutralised') : undefined,
-    csvWarning: format === 'csv' ? (rawCsv ? 'RAW CSV: formula-leading cells are NOT neutralised; for machine ingestion only, never open in a spreadsheet.' : 'CSV is text-only; cells starting with = + - @ TAB CR are prefixed with a single quote. Use --raw-csv for exact machine ingestion.') : undefined };
+    csvWarning: format === 'csv' ? (rawCsv ? 'RAW CSV: formula-leading cells are NOT neutralised; for machine ingestion only, never open in a spreadsheet.' : 'Derived text-only CSV: formula-leading/whitespace/BOM/full-width triggers are prefixed with a single quote. No universal spreadsheet-safety guarantee, especially after save/reopen. Use JSONL or --raw-csv for exact machine ingestion.') : undefined };
   if (run && sources?.length) {
     const collected = store.db.prepare('SELECT DISTINCT source FROM run_items WHERE run=?').all(runId).map(r => r.source);
     if (collected.some(s => !sources.includes(s))) { manifest.status = 'partial'; manifest.selectionWarning = 'Current source selection omits records from the original run; original coverage is not whole-file coverage.'; }

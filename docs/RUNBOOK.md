@@ -17,6 +17,8 @@ The following `collect` options are advanced/ad-hoc alternatives, not the primar
 
 Records and page cursors commit together. A completed continuous boundary is promoted only after successful end-of-run source verification; changed sources don't advance. End discovery failure leaves the run partial and completed page state resumable. A known partial range doesn't become a global complete result because another channel succeeded.
 
+Changing an established `pull --start` backward is rejected rather than silently skipping that requested backfill; use an explicit ad-hoc `collect --start/--end` for older history. An incremental end older than a source's completed checkpoint is rejected for that source before fetching history. A fresh inventory marks disappeared sources inaccessible in the cache. Cached export/search also applies the current stricter permission policy; relaxing a previous denial requires fresh inventory. These are observations, not an offline proof of present Discord access.
+
 ## Read/search/export
 
 `read --link https://discord.com/channels/SERVER/CHANNEL/MESSAGE --context 10` returns the full requested message and labelled bounded context (0–49 requested per side, API's around behavior determines actual available context). Current source access/ticket classification and the content canary are checked first.

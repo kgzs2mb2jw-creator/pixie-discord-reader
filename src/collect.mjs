@@ -5,6 +5,7 @@ import { normalize } from './records.mjs';
 export async function collectSource(api, store, runId, source, spec) {
   const guild = spec.guildId;
   const previous = store.checkpoint(guild, source.id);
+  if (spec.incremental && previous !== undefined && spec.end < previous) fail('CHECKPOINT_GAP', 'Requested incremental end precedes the saved checkpoint; use collect for an ad-hoc historical interval.');
   const start = spec.incremental ? (previous === undefined ? spec.start : Math.max(spec.start, previous - spec.overlapMs)) : spec.start;
   if (previous !== undefined && spec.incremental && spec.start > previous) fail('CHECKPOINT_GAP', 'Initial start is newer than existing checkpoint.');
   const upperCursor = spec.beforeId ?? snowflakeAt(spec.end);
@@ -18,6 +19,7 @@ export async function collectSource(api, store, runId, source, spec) {
     let last = state.cursor; const seen = new Set();
     for (const message of page) {
       id(message.id);
+      if (message.channel_id !== source.id || (message.guild_id && message.guild_id !== guild)) fail('BAD_RESPONSE', 'History page contained a message from another source.');
       if (seen.has(message.id) || compareIds(message.id, last) >= 0) fail('CURSOR_STALLED', 'History response is unordered, duplicated or outside the cursor.');
       if (!Number.isFinite(Date.parse(message.timestamp))) fail('BAD_RESPONSE', 'Invalid history timestamp.');
       seen.add(message.id); last = message.id;
@@ -101,6 +103,7 @@ export async function readMessage(api, store, config, inventory, channel, messag
   if (!source || source.selection !== 'included') fail('SOURCE_INACCESSIBLE', 'Source is outside the approved readable scope.');
   if (!Number.isSafeInteger(context) || context < 0 || context > 49) fail('INVALID_CONTEXT', 'Context must be 0–49 per side.');
   const raw = await api.message(channel, id(message)); const record = normalize(raw, source, config.guildId);
+  if (raw.id !== message) fail('BAD_RESPONSE', 'Discord returned a different message ID than requested.');
   const out = [{ kind: 'requested', record }];
   if (context) {
     const page = await api.history(channel, { around: message, limit: context * 2 + 1 });

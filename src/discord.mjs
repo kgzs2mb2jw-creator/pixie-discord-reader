@@ -5,7 +5,7 @@ export function guardRoute(route, guildId, channels, query = {}, selfId) {
   const guild = id(guildId);
   const exact = ['/users/@me', '/oauth2/applications/@me', `/guilds/${guild}`, `/guilds/${guild}/channels`, `/guilds/${guild}/roles`, `/guilds/${guild}/threads/active`];
   if (exact.includes(route)) return;
-  if (selfId && route === `/guilds/${guild}/members/${selfId}`) return; // only the bot's own member record
+  if (selfId && route === `/guilds/${guild}/members/${id(selfId)}`) return; // only the bot's own member record
   if (route === `/guilds/${guild}/messages/search`) {
     const list = query.channel_id;
     if (!Array.isArray(list) || !list.length || list.some(c => !channels.has(c))) fail('ROUTE_DENIED', 'Native search must be restricted to approved channels.'); return;
@@ -14,7 +14,7 @@ export function guardRoute(route, guildId, channels, query = {}, selfId) {
   if (!m || !channels.has(m[1])) fail('ROUTE_DENIED', 'Route/channel outside the read-only allowlist.');
 }
 export class DiscordReader {
-  #rest; #guild; #channels = new Set(); #invalid = false; #self;
+  #rest; #guild; #channels = new Set(); #invalid = false; #self; #application;
   constructor({ token, guildId, budget = new Budget(), rest }) {
     this.#guild = id(guildId); this.budget = budget; this.httpRequests = 0;
     if (!token && !rest) fail('TOKEN_REQUIRED', 'Provision DISCORD_BOT_TOKEN through the approved secret mechanism.');
@@ -55,7 +55,7 @@ export class DiscordReader {
     }
   }
   async identity() { this.#self = await this.#get('/users/@me'); if (!this.#self.bot) fail('BOT_REQUIRED', 'Only a bot identity is allowed.'); return this.#self; }
-  application() { return this.#get('/oauth2/applications/@me'); }
+  async application() { return this.#application ??= await this.#get('/oauth2/applications/@me'); }
   async ownMember() { if (!this.#self) await this.identity(); return this.#get(`/guilds/${this.#guild}/members/${id(this.#self.id)}`); }
   guild() { return this.#get(`/guilds/${this.#guild}`); }
   channels() { return this.#get(`/guilds/${this.#guild}/channels`); }

@@ -11,8 +11,8 @@ test('each formula trigger character is prefixed with a single quote', () => {
   for (const c of ['=', '+', '-', '@', '\t', '\r']) assert.equal(csv(`${c}SUM(A1)`), `"'${c}SUM(A1)"`);
   assert.equal(csv('=1+1'), `"'=1+1"`); assert.equal(csv('@cmd'), `"'@cmd"`);
 });
-test('leading space/quote and normal text are unchanged; triggers only matter at position 0', () => {
-  assert.equal(csv(' =1+1'), '" =1+1"');
+test('leading whitespace before formulas is protected; ordinary text and quote are unchanged', () => {
+  assert.equal(csv(' =1+1'), '"\' =1+1"');
   assert.equal(csv("'=1"), `"'=1"`);
   assert.equal(csv('hello = world'), '"hello = world"');
   assert.equal(csv('1521656278370357279'), '"1521656278370357279"');

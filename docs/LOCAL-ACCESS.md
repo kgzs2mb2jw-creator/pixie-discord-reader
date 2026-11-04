@@ -2,6 +2,8 @@
 
 **Authorization hold (2026-11-04):** the user clarified that they granted token access only to Grok. Codex will not use the local credential again pending explicit confirmation. Earlier successful checks describe what happened, not continuing authorization. No token was deleted/reset, and Grok's setup was not changed.
 
+The hold is now enforced by the adapter: `codexCredentialUseApproved` must be an explicit boolean true **following human authorization** before it inspects a credential path or invokes Keychain. It is false in both actual local profiles and example templates. Do not enable it as part of an offline audit or infer approval from a stored file. Grok's original environment-based CLI is unchanged by this Mac-only gate.
+
 Codex can call Discord directly from this Mac without Grok credits or SSH. Grok's existing remote collector is unchanged. This is the **same Discord bot account**, not a shared process/database: local and remote checkpoints are independent. Do not run competing routine pulls or copy/replace either SQLite database. No public relay, scheduler or daemon is introduced.
 
 ## Commands

@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync, existsSync } from 'node:fs';
-import { resolve, isAbsolute, relative } from 'node:path';
+import { resolve, isAbsolute, relative, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export class ReaderError extends Error {
@@ -38,12 +38,14 @@ function canonical(path) {
   const absolute = resolve(path); if (existsSync(absolute)) return realpathSync(absolute);
   const parent = resolve(absolute, '..'); return parent === absolute ? absolute : resolve(canonical(parent), relative(parent, absolute));
 }
-export function within(path, root) { const r = relative(root, path); return r === '' || (!r.startsWith('..') && !isAbsolute(r)); }
+export function within(path, root) { const r = relative(root, path); return r === '' || (r !== '..' && !r.startsWith(`..${sep}`) && !isAbsolute(r)); }
 export function loadConfig(path) { return validateConfig(JSON.parse(readFileSync(path, 'utf8'))); }
 export function validateConfig(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_CONFIG', 'Configuration must be a JSON object.');
   const config = structuredClone(raw); id(config.guildId);
   if (config.applicationId !== undefined) id(config.applicationId);
   if (config.allowPostingPermissions !== undefined && typeof config.allowPostingPermissions !== 'boolean') fail('INVALID_CONFIG', 'allowPostingPermissions must be an explicit boolean.');
+  if (config.codexCredentialUseApproved !== undefined && typeof config.codexCredentialUseApproved !== 'boolean') fail('INVALID_CONFIG', 'codexCredentialUseApproved must be an explicit boolean.');
   if (!isAbsolute(config.dataDir ?? '')) fail('INVALID_CONFIG', 'dataDir must be absolute and outside the repository/SOV.');
   config.dataDir = canonical(config.dataDir);
   for (const root of [process.cwd(), resolve(import.meta.dirname, '..'), resolve(process.env.HOME ?? '.', 'Vault'), '/workspace/vault']) {

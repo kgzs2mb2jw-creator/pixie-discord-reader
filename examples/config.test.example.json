@@ -1,5 +1,6 @@
 {
   "applicationId": "1561958581408899144",
+  "codexCredentialUseApproved": false,
   "guildId": "1480800659451154554",
   "dataDir": "/absolute/private/encrypted/pixie-reader-test-1480800659451154554",
   "initialBackfillStart": null,

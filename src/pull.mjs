@@ -7,6 +7,7 @@ export function pullRequest(store, config, options = {}, now = Date.now()) {
   const start = options.start ? time(options.start) : previousStart ?? (config.initialBackfillStart ? time(config.initialBackfillStart) : undefined);
   if (start === undefined) fail('INITIAL_START_REQUIRED', 'First pull needs --start ISO or configured initialBackfillStart. Later pulls reuse it and catch up from each source checkpoint.');
   if (previousStart !== undefined && start > previousStart) fail('CHECKPOINT_GAP', 'Do not move the initial backfill start forward; pull reuses checkpoints without skipping older gaps.');
+  if (previousStart !== undefined && start < previousStart) fail('BACKFILL_REQUIRES_COLLECT', 'An earlier --start does not backfill completed checkpoints. Use collect with an explicit historical interval instead.');
   const end = options.end ? time(options.end) : now;
   const range = windowRange({ start: new Date(start).toISOString(), end: new Date(end).toISOString() }, now);
   return { ...range, sources: options.sources, incremental: true, invocation: 'on-demand' };

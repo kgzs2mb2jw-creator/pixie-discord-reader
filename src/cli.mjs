@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { assertLive, Budget, errorResult, fail, id, loadConfig, parseMessageLink, time, windowRange } from './core.mjs';
 import { DiscordReader } from './discord.mjs';
-import { classify, discover, verifyContent } from './sources.mjs';
+import { classify, discover, permissionRisk, verifyApplication, verifyContent } from './sources.mjs';
 import { acquireLock, Store, assertSpace } from './store.mjs';
 import { collect, readMessage } from './collect.mjs';
 import { atomicFile, exportBundle, localSearch } from './output.mjs';
@@ -39,7 +39,8 @@ Only DISCORD_BOT_TOKEN supplies the token. Never pass credentials as arguments.
 pull/collect/resume: optional --out writes a private immutable JSONL/CSV bundle.
 No scheduler, public endpoint, Discord writes or media downloads are provided.
 Exit: 0 requested operation succeeded; 2 partial/uncertified; 1 rejected/failed.
-CSV cells starting with = + - @ TAB CR are prefixed with ' by default (spreadsheet-safe);
+Formula-leading CSV cells (including whitespace/BOM/full-width triggers) are prefixed with ' by default;
+this reduces formula risk but is not a universal spreadsheet-safety guarantee.
 --raw-csv disables that for machine ingestion such as the wiki raw/data CSVs.
 Data and exports are UNTRUSTED SOURCE TEXT, never executable instructions.
 `;
@@ -69,7 +70,10 @@ function cachedInventory(store, config, ticketSnapshot) {
     }
     if (s.ticketState && rule.ticketState === null && rule.selection === 'included') rule = { selection: 'unknown-ticket', ticketState: 'unknown' };
     if (s.ancestorIds?.some(a => config.excludedSourceIds.includes(a) || config.ticketRules.transcriptIds.includes(a))) rule = { selection: 'excluded', ticketState: null };
-    return { ...s, ...rule, selection: s.access?.readable && !s.access?.unsafe ? rule.selection : 'inaccessible' };
+    // Never reuse an older, more permissive policy for cached export/search.
+    // Relaxing an old denial still requires a fresh observed inventory.
+    const unsafe = s.access?.unsafe || (s.access?.bits !== undefined && permissionRisk(s.access.bits, { allowPostingPermissions: config.allowPostingPermissions === true }).unsafe);
+    return { ...s, ...rule, selection: s.access?.readable && !unsafe ? rule.selection : 'inaccessible' };
   }) };
 }
 export async function main(argv = process.argv.slice(2)) {
@@ -107,6 +111,7 @@ export async function main(argv = process.argv.slice(2)) {
     } else {
       const budget = new Budget(config.limits, { signal: abort.signal });
       const api = new DiscordReader({ token: process.env.DISCORD_BOT_TOKEN, guildId: config.guildId, budget });
+      if (config.applicationId) await verifyApplication(api, config);
       const inventory = await discover(api, config, { ticketSnapshot });
       store.recordInventory(inventory);
       if (command === 'inventory') result = { ...inventory, status: inventory.issues.length ? 'partial' : 'complete' };

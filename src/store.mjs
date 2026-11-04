@@ -1,5 +1,5 @@
 import { DatabaseSync, backup } from 'node:sqlite';
-import { mkdirSync, openSync, closeSync, unlinkSync, readFileSync, chmodSync, statSync, statfsSync, existsSync, writeSync, fsyncSync, linkSync } from 'node:fs';
+import { mkdirSync, openSync, closeSync, unlinkSync, readFileSync, chmodSync, statSync, lstatSync, statfsSync, existsSync, writeSync, fsyncSync, linkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fail, uuid } from './core.mjs';
 import { searchable } from './records.mjs';
@@ -21,7 +21,12 @@ export function assertSpace(dir, minimum) {
 export class Store {
   constructor(dir, { minFreeBytes = 268435456 } = {}) {
     mkdirSync(dir, { recursive: true, mode: 0o700 }); this.dir = dir; this.minFreeBytes = minFreeBytes;
-    this.path = join(dir, 'reader.sqlite'); this.db = new DatabaseSync(this.path);
+    const directory = lstatSync(dir);
+    if (!directory.isDirectory() || directory.isSymbolicLink() || (directory.mode & 0o077) || directory.uid !== process.getuid()) fail('UNSAFE_STORAGE', 'Database directory must be private, owned and non-symlink.');
+    this.path = join(dir, 'reader.sqlite');
+    let existing; try { existing = lstatSync(this.path); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (existing && (!existing.isFile() || existing.isSymbolicLink() || existing.uid !== process.getuid() || (existing.mode & 0o077))) fail('UNSAFE_STORAGE', 'Existing database must be a private owned regular file, not a symlink.');
+    this.db = new DatabaseSync(this.path);
     chmodSync(this.path, 0o600);
     const version = this.db.prepare('PRAGMA user_version').get().user_version;
     if (version > 1) { this.db.close(); fail('SCHEMA_VERSION', 'Database was created by a newer reader; do not downgrade.'); }
@@ -38,7 +43,18 @@ export class Store {
   }
   close() { this.db.close(); }
   transaction(fn) { this.db.exec('BEGIN IMMEDIATE'); try { const r = fn(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; } }
-  recordInventory(inventory) { this.transaction(() => { const s = this.db.prepare('INSERT INTO sources VALUES(?,?) ON CONFLICT(id) DO UPDATE SET observation=excluded.observation'); for (const source of inventory.sources) s.run(source.id, JSON.stringify(source)); }); }
+  recordInventory(inventory) {
+    this.transaction(() => {
+      const save = this.db.prepare('INSERT INTO sources VALUES(?,?) ON CONFLICT(id) DO UPDATE SET observation=excluded.observation');
+      const present = new Set(inventory.sources.map(s => s.id));
+      // Missing/inaccessible archives must not retain stale cached read approval.
+      for (const row of this.db.prepare('SELECT id,observation FROM sources').all()) if (!present.has(row.id)) {
+        const old = JSON.parse(row.observation);
+        save.run(row.id, JSON.stringify({ ...old, selection: 'inaccessible', missingFromInventory: true, access: { ...old.access, readable: false } }));
+      }
+      for (const source of inventory.sources) save.run(source.id, JSON.stringify(source));
+    });
+  }
   createRun(spec, inventory) {
     const run = uuid(); this.db.prepare('INSERT INTO runs VALUES(?,?,?,?,?)').run(run, JSON.stringify(spec), JSON.stringify(inventory), 'partial', new Date().toISOString()); return run;
   }

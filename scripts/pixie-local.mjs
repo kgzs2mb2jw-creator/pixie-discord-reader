@@ -19,7 +19,7 @@ export async function runLocal(argv = process.argv.slice(2)) {
     // Normal collector commands retain every existing approval requirement.
     if (!['check', 'doctor'].includes(request.command)) assertLive(config, { content: ['pull', 'collect', 'resume', 'read', 'search'].includes(request.command) });
     if (NETWORK_COMMANDS.has(request.command)) {
-      let credential = localCredential(); source = credential.source;
+      let credential = localCredential(undefined, { authorized: config.codexCredentialUseApproved === true }); source = credential.source;
       const api = new DiscordReader({ token: credential.token, guildId: profile.guildId, budget: new Budget({ maxRequests: 12, maxSeconds: 45 }) });
       if (request.command === 'check') {
         credential = undefined;
