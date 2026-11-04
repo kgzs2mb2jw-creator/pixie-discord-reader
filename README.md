@@ -2,7 +2,7 @@
 
 A small **read-only, single-server Discord collector** for Grok and Codex. No internal model, dashboard, public endpoint, Gateway daemon, posting, ticket actions, media downloads or built-in schedule.
 
-**Build status:** implemented with synthetic/offline tests. **Not installed in Discord or deployed on the Grok box.** Real permissions, Tickets v2 configuration, Message Content eligibility, encrypted/persistent storage and assistant runner access still require live validation. No production token is included.
+**Build status:** implemented with offline tests and authorized test-server diagnostics. Installation/access and deployment approval are **per server**, not implied by a successful test. Reusable Mac access is documented below; Grok's remote setup is separate. Real production permissions, Tickets v2 rules, policy and storage settings still require validation. No production token is included.
 
 ## Install and test
 
@@ -18,6 +18,8 @@ node src/cli.mjs --help
 Only `@discordjs/rest` is a direct dependency. SQLite uses Node's bundled `node:sqlite` implementation. No separate database server or native install script is required. Prefer a compatible patched Node 24 release when deploying; retest the lockfile/runtime together.
 
 ## Primary workflow: on-demand incremental pulls
+
+For reusable Codex access from the Mac with the already-provisioned Pixie credential, see [local access](docs/LOCAL-ACCESS.md). The scoped launcher needs no token paste and keeps test/Pixie profiles separate. Grok's remote process/storage are not shared or changed by this adapter.
 
 Ask whenever you need an update: **“Pull everything new since the last pull.”** The `pull` command catches up each source from its own completed checkpoint through the time this request began. It has **no one-hour lookback limit** and no schedule. A gap of minutes, days or weeks is still caught up, subject to available history/access and the bounded run budget. Large requests return explicit partial progress and can resume; they never silently discard the older part.
 
