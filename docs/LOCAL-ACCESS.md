@@ -28,6 +28,8 @@ The original `set-local-test-token.zsh` remains a user-operated fallback if the 
 
 ## Collection readiness and host choice
 
+The launcher additionally supports offline `pack --run UUID --out /approved/data/UNIQUE` for complete raw-preserving runs. Local/default-local `search` uses only the approved cache without credential loading; explicit native/auto search retains the credential hold. See [shared flow](TRUEO-BRIDGE.md). All other data/deployment/ticket gates remain in force.
+
 Normal `inventory`, `verify-content`, `pull`, `collect`, `resume`, `read`, `search`, `export`, `backup` and `status` use the original collector with all deployment/storage/privacy/ticket gates intact. This adapter does not fabricate policy approvals or content proof. Disabled profiles remain disabled. For a first approved pull, select an explicit history start; later pulls reuse that profile's own completed checkpoints.
 
 Grok continues using `/workspace/pixie-discord-reader/bin/pixie-reader` with its selected remote configuration and protected environment. Those paths/state are reported by Grok in SOV, not mounted or remotely controlled by this launcher. Until a separately verified shared-state service exists, choose one authoritative host per server for incremental collection; Mac read/check/testing is not automatic continuation of Grok's checkpoints.

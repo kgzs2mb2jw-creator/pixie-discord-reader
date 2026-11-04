@@ -6,7 +6,7 @@ A small **read-only, single-server Discord collector** for Grok and Codex. No in
 
 ## Install and test
 
-Use a project-local Node **24.17+ (24.x)**; tested with 24.19.0. Do not replace the shared box's system runtime. Install pinned dependencies using the committed lockfile:
+Use a project-local Node **24.17+ (24.x)**; latest offline review tested with 24.22.1. Do not replace the shared box's system runtime. Install pinned dependencies using the committed lockfile:
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -34,6 +34,7 @@ For the first pull only, choose `--start ISO` (or configure `initialBackfillStar
 - Searches saved text/form fields locally; optional native Discord search with scoped filters and honest local fallback.
 - Stores full text/necessary metadata and run state in one embedded SQLite database; exports immutable JSONL or wiki-schema CSV with coverage/hash manifests.
 - Provides consistent backups, integrity verification and explicit authored-message/creation-cutoff purge operations.
+- Shares Trueo's tested pull → transactional SQLite → verified compressed JSONL flow. Optional raw-message preservation retains API fields without a duplicate payload; explicitly omitted quoted/forwarded bodies are flagged. See [bridge and review](docs/TRUEO-BRIDGE.md).
 
 ## Quick usage (after approved setup)
 
@@ -51,9 +52,14 @@ node src/cli.mjs pull --config /private/reader/config.local.json
 node src/cli.mjs resume --config /private/reader/config.local.json --run RUN_UUID
 node src/cli.mjs export --config /private/reader/config.local.json --run RUN_UUID \
   --out /approved/data/exports/unique.jsonl
+# Optional: when preserveRawMessages was enabled for the collection run.
+node src/cli.mjs pack --config /private/reader/config.local.json --run RUN_UUID \
+  --out /approved/data/archives/unique-run
 ```
 
 `pull` normally writes only the database plus a small report, **not a duplicate full archive on every request**. Add `--out` when a snapshot bundle is needed. Collection runs when requested; there is no default cadence or activated schedule. Incremental `--start` is the initial backfill start and must remain at/before existing per-source checkpoints. `--past-hour` is an ad-hoc window and never advances continuous checkpoints.
+
+`pack` is a separate offline operation: channel/month `.jsonl.gz` shards, streaming compression, readback/count/SHA256 verification, and a final completion manifest. It requires a complete raw-preserving run and current cached-policy approval for every completed source. It refuses partial runs, overwrites, out-of-data-tree destinations and missing raw fidelity. Partial export failures may leave shards **without a manifest**; those are not complete bundles. No automatic SOV upload exists: raw publication needs explicit team approval, privacy review and destination verification. The database/config/credential always stay outside SOV. Defaults are 1 second between transport starts, plus REST cooldowns; no cross-host rate coordinator is provided.
 
 Exit codes: **0** requested operation succeeded, **2** partial/uncertified result, **1** rejected/failed. Machine-readable stdout; safe errors on stderr. Search/local cache operations explicitly label coverage and are not whole-server completeness proofs. Use [RUNBOOK](docs/RUNBOOK.md) and [SECURITY](docs/SECURITY.md) before live operation.
 
@@ -66,6 +72,8 @@ SQLite stores current observed records, not an immutable edit history. An **expo
 ## Review
 
 [Acceptance matrix](docs/ACCEPTANCE.md) distinguishes offline proof from pending real-server checks. No zero-loss, instant full-history, independent security review or live performance claim is made. Research informed algorithms; no third-party collector implementation was copied.
+
+Latest [bridge audit](docs/AUDIT-BRIDGE-2026-11-04.md) records tested fixes and remaining issues. In particular, purge is not durable source erasure and very large archive discovery can exhaust its budget repeatedly. Do not treat review-ready code as production certification.
 
 ### CSV formula neutralisation (Grok audit)
 By default, CSV export prefixes formula-leading cells with a quote (`'`), including LF, full-width triggers and leading whitespace/BOM cases. This reduces risk but is **not a universal spreadsheet-safety guarantee**, especially after save/reopen. RFC 4180 quoting always applies. Pass `--raw-csv` with `--format csv` for exact text for machine ingestion; never open raw CSV in a spreadsheet. JSONL preserves structured source payloads. The manifest records `csvMode` (`formula-neutralised` or `raw`). See the [2026-11-04 audit](docs/AUDIT-2026-11-04.md).

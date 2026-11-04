@@ -27,7 +27,7 @@ export async function collectSource(api, store, runId, source, spec) {
     const records = page.filter(m => {
       const t = Date.parse(m.timestamp);
       return t >= state.lower_bound && t < spec.end && (!spec.afterId || compareIds(m.id, spec.afterId) > 0);
-    }).map(m => normalize(m, source, guild));
+    }).map(m => normalize(m, source, guild, undefined, { preserveRaw: spec.preserveRawMessages === true }));
     // Page content + cursor commit together. Replayed pages are harmless upserts.
     store.savePage(runId, source.id, records, last, page.length, spec.incremental ? (spec.deltaStarts?.[source.id] ?? previous ?? spec.start) : state.lower_bound);
     const exhausted = !page.length || page.some(m => Date.parse(m.timestamp) < state.lower_bound || (spec.afterId && compareIds(m.id, spec.afterId) <= 0));
@@ -40,7 +40,7 @@ export async function collectSource(api, store, runId, source, spec) {
 export async function collect(api, store, config, request, { ticketSnapshot, inventory, runId, now = Date.now } = {}) {
   let prior;
   if (runId) { prior = store.run(runId); if (prior.spec.guildId !== config.guildId) fail('WRONG_SERVER', 'Run belongs to another server.'); }
-  const spec = prior?.spec ?? { ...request, guildId: config.guildId, overlapMs: 60_000 };
+  const spec = prior?.spec ?? { ...request, guildId: config.guildId, overlapMs: 60_000, ...(config.preserveRawMessages === true ? { preserveRawMessages: true } : {}) };
   if (!Number.isSafeInteger(spec.start) || !Number.isSafeInteger(spec.end) || spec.start >= spec.end || spec.end > now()) fail('INVALID_RANGE', 'Invalid frozen collection interval.');
   if (spec.incremental && (spec.afterId || spec.beforeId)) fail('INVALID_RANGE', 'ID-bounded ad-hoc requests cannot advance continuous checkpoints.');
   const current = inventory ?? await discover(api, config, { ticketSnapshot, now });
@@ -102,12 +102,12 @@ export async function readMessage(api, store, config, inventory, channel, messag
   const source = inventory.sources.find(s => s.id === id(channel));
   if (!source || source.selection !== 'included') fail('SOURCE_INACCESSIBLE', 'Source is outside the approved readable scope.');
   if (!Number.isSafeInteger(context) || context < 0 || context > 49) fail('INVALID_CONTEXT', 'Context must be 0–49 per side.');
-  const raw = await api.message(channel, id(message)); const record = normalize(raw, source, config.guildId);
+  const raw = await api.message(channel, id(message)); const record = normalize(raw, source, config.guildId, undefined, { preserveRaw: config.preserveRawMessages === true });
   if (raw.id !== message) fail('BAD_RESPONSE', 'Discord returned a different message ID than requested.');
   const out = [{ kind: 'requested', record }];
   if (context) {
     const page = await api.history(channel, { around: message, limit: context * 2 + 1 });
-    for (const item of page) if (item.id !== message) out.push({ kind: 'context', record: normalize(item, source, config.guildId) });
+    for (const item of page) if (item.id !== message) out.push({ kind: 'context', record: normalize(item, source, config.guildId, undefined, { preserveRaw: config.preserveRawMessages === true }) });
   }
   store.transaction(() => store.putRecords(out.map(r => r.record)));
   return { status: 'complete', operation: 'direct-read', scope: 'Requested message plus bounded context only, not exhaustive history.', records: out };

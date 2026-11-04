@@ -10,8 +10,14 @@ import { permissions } from './sources.mjs';
 export const PIXIE_APPLICATION = '1561958581408899144';
 export const PIXIE_KEYCHAIN_SERVICE = 'Pixie Reader Discord Bot';
 const GUILDS = { pixie: '1483585682621337825', test: '1480800659451154554' };
-const COMMANDS = new Set(['check', 'doctor', 'inventory', 'verify-content', 'pull', 'collect', 'resume', 'read', 'search', 'export', 'backup', 'status']);
+const COMMANDS = new Set(['check', 'doctor', 'inventory', 'verify-content', 'pull', 'collect', 'resume', 'read', 'search', 'export', 'pack', 'backup', 'status']);
 export const NETWORK_COMMANDS = new Set(['check', 'inventory', 'verify-content', 'pull', 'collect', 'resume', 'read', 'search']);
+export function needsCredential(request, options = {}) {
+  if (request.command !== 'search') return NETWORK_COMMANDS.has(request.command);
+  // Inspect with the CLI's parser, including repeated/equal-form options. Invalid
+  // arguments fail before any credential read, rather than guessing a backend.
+  return (options.backend ?? 'local') !== 'local';
+}
 
 export function localProfile(name = 'pixie', home = homedir()) {
   if (!Object.hasOwn(GUILDS, name)) fail('USAGE', 'Profile must be pixie or test.');

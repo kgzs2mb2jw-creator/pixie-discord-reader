@@ -45,6 +45,7 @@ export function validateConfig(raw) {
   const config = structuredClone(raw); id(config.guildId);
   if (config.applicationId !== undefined) id(config.applicationId);
   if (config.allowPostingPermissions !== undefined && typeof config.allowPostingPermissions !== 'boolean') fail('INVALID_CONFIG', 'allowPostingPermissions must be an explicit boolean.');
+  if (config.preserveRawMessages !== undefined && typeof config.preserveRawMessages !== 'boolean') fail('INVALID_CONFIG', 'preserveRawMessages must be an explicit boolean.');
   if (config.codexCredentialUseApproved !== undefined && typeof config.codexCredentialUseApproved !== 'boolean') fail('INVALID_CONFIG', 'codexCredentialUseApproved must be an explicit boolean.');
   if (!isAbsolute(config.dataDir ?? '')) fail('INVALID_CONFIG', 'dataDir must be absolute and outside the repository/SOV.');
   config.dataDir = canonical(config.dataDir);
@@ -56,21 +57,25 @@ export function validateConfig(raw) {
   config.ticketRules ??= {};
   for (const field of ['categoryIds', 'threadParentIds', 'transcriptIds']) config.ticketRules[field] = strings(config.ticketRules[field] ?? [], `ticketRules.${field}`);
   if (config.ticketRules.snapshotMaxAgeSeconds !== undefined && (!Number.isSafeInteger(config.ticketRules.snapshotMaxAgeSeconds) || config.ticketRules.snapshotMaxAgeSeconds < 1)) fail('INVALID_CONFIG', 'Ticket snapshot freshness must be a positive number of seconds.');
-  config.limits = { maxRequests: 2000, maxSeconds: 300, minFreeBytes: 268435456, ...config.limits };
+  config.limits = { maxRequests: 2000, maxSeconds: 300, minFreeBytes: 268435456, minRequestIntervalMs: 1000, ...config.limits };
   for (const [key, value] of Object.entries(config.limits)) if (!Number.isSafeInteger(value) || value < 1) fail('INVALID_CONFIG', `Invalid limit: ${key}.`);
   return config;
 }
 export function assertLive(config, { content = false } = {}) {
   const d = config.deployment ?? {};
-  for (const key of ['enabled', 'persistentLocalDiskVerified', 'encryptionAtRestVerified', 'privacyApproved', 'accessApproved']) {
+  const collectionOnly = d.privacyRequirements === 'not-required' && config.applicationId === '1566997217254973550' && config.guildId === '1285156773011001395';
+  for (const key of ['enabled', 'persistentLocalDiskVerified', 'encryptionAtRestVerified', 'accessApproved', ...(collectionOnly ? [] : ['privacyApproved'])]) {
     if (d[key] !== true) fail('LIVE_NOT_APPROVED', `Deployment check not satisfied: ${key}.`);
   }
+  if (config.deployment?.privacyRequirements === 'not-required' && (config.applicationId !== '1566997217254973550' || config.guildId !== '1285156773011001395')) fail('INVALID_CONFIG', 'This collection-only profile is scoped to Trueo Reader.');
   let privacyValid = false; try { privacyValid = new URL(d.privacyUrl).protocol === 'https:'; } catch { /* invalid notice URL */ }
-  if (!privacyValid || typeof d.deletionContact !== 'string' || !d.deletionContact.trim() || !Number.isSafeInteger(d.retentionDays) || d.retentionDays < 1) fail('LIVE_NOT_APPROVED', 'Set approved privacy/deletion and retention settings.');
+  if (!collectionOnly && (!privacyValid || typeof d.deletionContact !== 'string' || !d.deletionContact.trim() || !Number.isSafeInteger(d.retentionDays) || d.retentionDays < 1)) fail('LIVE_NOT_APPROVED', 'Set approved privacy/deletion and retention settings.');
   if (content && config.ticketRules.reviewed !== true) fail('TICKET_RULES_UNVERIFIED', 'Review ticket routing/exclusions before content collection.');
 }
 export class Budget {
-  constructor({ maxRequests = 2000, maxSeconds = 300 } = {}, { now = Date.now, signal } = {}) {
+  constructor({ maxRequests = 2000, maxSeconds = 300, minRequestIntervalMs = 0 } = {}, { now = Date.now, signal } = {}) {
+    if (!Number.isSafeInteger(minRequestIntervalMs) || minRequestIntervalMs < 0) fail('INVALID_CONFIG', 'Request pacing must be a nonnegative integer.');
+    this.minRequestIntervalMs = minRequestIntervalMs;
     this.now = now; this.deadline = now() + maxSeconds * 1000; this.maxRequests = maxRequests; this.requests = 0; this.signal = signal;
   }
   check() { if (this.signal?.aborted) fail('CANCELLED', 'Collection cancelled; resume the pending run.'); if (this.now() >= this.deadline) fail('BUDGET_EXHAUSTED', 'Time budget exhausted; resume the pending run.'); }

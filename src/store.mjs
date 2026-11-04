@@ -33,6 +33,7 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=2000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;
       CREATE TABLE IF NOT EXISTS messages(guild TEXT NOT NULL, source TEXT NOT NULL, id TEXT NOT NULL, id_key TEXT NOT NULL, created INTEGER NOT NULL, author TEXT NOT NULL, search_text TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(guild,source,id)) STRICT;
       CREATE INDEX IF NOT EXISTS message_range ON messages(guild,source,created,id_key);
+      CREATE INDEX IF NOT EXISTS message_time ON messages(guild,created,id_key);
       CREATE TABLE IF NOT EXISTS checkpoints(guild TEXT NOT NULL, source TEXT NOT NULL, boundary INTEGER NOT NULL, PRIMARY KEY(guild,source)) STRICT;
       CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, spec TEXT NOT NULL, inventory TEXT NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS ranges(run TEXT NOT NULL REFERENCES runs(id), source TEXT NOT NULL, lower_bound INTEGER NOT NULL, upper_bound INTEGER NOT NULL, cursor TEXT NOT NULL, status TEXT NOT NULL, pages INTEGER NOT NULL DEFAULT 0, fetched INTEGER NOT NULL DEFAULT 0, error TEXT, PRIMARY KEY(run,source)) STRICT;
@@ -111,7 +112,12 @@ export class Store {
     if (run) { extra += ' AND EXISTS(SELECT 1 FROM run_items r WHERE r.run=? AND r.source=m.source AND r.id=m.id)'; args.push(run); }
     for (const r of this.db.prepare(`SELECT payload FROM messages m WHERE m.guild=? AND m.created>=? AND m.created<?${extra} ORDER BY m.created,m.id_key`).iterate(...args)) yield JSON.parse(r.payload);
   }
-  counts() { return { messages: this.db.prepare('SELECT count(*) n FROM messages').get().n, ranges: this.db.prepare('SELECT count(*) n FROM ranges').get().n, bytes: statSync(this.path).size }; }
+  counts() {
+    const size = path => { try { return statSync(path).size; } catch (e) { if (e.code === 'ENOENT') return 0; throw e; } };
+    const mainBytes = size(this.path), walBytes = size(`${this.path}-wal`), shmBytes = size(`${this.path}-shm`);
+    return { messages: this.db.prepare('SELECT count(*) n FROM messages').get().n, ranges: this.db.prepare('SELECT count(*) n FROM ranges').get().n,
+      bytes: mainBytes, mainBytes, walBytes, shmBytes, totalSqliteBytes: mainBytes + walBytes + shmBytes };
+  }
   async backupTo(target) {
     if (existsSync(target)) fail('OUTPUT_EXISTS', 'Backup destination already exists.');
     mkdirSync(dirname(target), { recursive: true, mode: 0o700 });

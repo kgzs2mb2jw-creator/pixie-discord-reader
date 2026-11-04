@@ -24,7 +24,8 @@
   "limits": {
     "maxRequests": 2000,
     "maxSeconds": 300,
-    "minFreeBytes": 268435456
+    "minFreeBytes": 268435456,
+    "minRequestIntervalMs": 1000
   },
   "deployment": {
     "enabled": false,
@@ -35,5 +36,6 @@
     "privacyUrl": null,
     "deletionContact": null,
     "retentionDays": null
-  }
+  },
+  "preserveRawMessages": true
 }

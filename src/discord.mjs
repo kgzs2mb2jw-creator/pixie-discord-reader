@@ -14,7 +14,7 @@ export function guardRoute(route, guildId, channels, query = {}, selfId) {
   if (!m || !channels.has(m[1])) fail('ROUTE_DENIED', 'Route/channel outside the read-only allowlist.');
 }
 export class DiscordReader {
-  #rest; #guild; #channels = new Set(); #invalid = false; #self; #application;
+  #rest; #guild; #channels = new Set(); #invalid = false; #self; #application; #lastRequestAt = -Infinity; #transportTail = Promise.resolve();
   constructor({ token, guildId, budget = new Budget(), rest }) {
     this.#guild = id(guildId); this.budget = budget; this.httpRequests = 0;
     if (!token && !rest) fail('TOKEN_REQUIRED', 'Provision DISCORD_BOT_TOKEN through the approved secret mechanism.');
@@ -22,7 +22,15 @@ export class DiscordReader {
       makeRequest: async (url, init) => {
         const u = new URL(url);
         if (u.origin !== 'https://discord.com' || !u.pathname.startsWith('/api/v10/') || init.method !== 'GET') fail('ROUTE_DENIED', 'Only fixed-origin Discord GET requests are allowed.');
-        this.budget.check(); this.httpRequests++;
+        // Serialize start slots across REST buckets too. Concurrent requests
+        // must not all wake from the same delay and burst together.
+        await (this.#transportTail = this.#transportTail.catch(() => {}).then(async () => {
+          this.budget.check();
+          const delay = (this.budget.minRequestIntervalMs ?? 0) - (this.budget.now() - this.#lastRequestAt);
+          if (delay > 0) await this.budget.wait(delay);
+          this.budget.check(); this.#lastRequestAt = this.budget.now();
+        }));
+        this.httpRequests++;
         const remaining = Math.max(1, this.budget.deadline - this.budget.now());
         const signals = [init.signal, this.budget.signal, AbortSignal.timeout(Math.min(15000, remaining))].filter(Boolean);
         return fetch(url, { ...init, signal: AbortSignal.any(signals), redirect: 'error' });

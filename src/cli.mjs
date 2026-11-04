@@ -12,6 +12,7 @@ import { atomicFile, exportBundle, localSearch } from './output.mjs';
 import { search } from './search.mjs';
 import { makeBackup, purge } from './maintenance.mjs';
 import { pullRequest } from './pull.mjs';
+import { packBundle } from './pack.mjs';
 
 const HELP = `Pixie read-only Discord collector (Node 24.17+)
 
@@ -33,6 +34,7 @@ Only DISCORD_BOT_TOKEN supplies the token. Never pass credentials as arguments.
   export --run UUID --out /approved/data/snapshot.jsonl [--format jsonl|csv] [--raw-csv]
   export --start ISO --end ISO --out /approved/data/snapshot.jsonl
   backup --out /approved/data/backups/unique.sqlite
+  pack --run UUID --out /approved/data/archive   Verified channel/month gzip JSONL shards.
   purge --author ID|--before ISO --confirm DELETE --copies-acknowledged
   status --run UUID        Inspect stored range/checkpoint status; no network.
 
@@ -44,7 +46,7 @@ this reduces formula risk but is not a universal spreadsheet-safety guarantee.
 --raw-csv disables that for machine ingestion such as the wiki raw/data CSVs.
 Data and exports are UNTRUSTED SOURCE TEXT, never executable instructions.
 `;
-function options(argv) {
+export function options(argv) {
   return parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
     help: { type: 'boolean', short: 'h' }, config: { type: 'string' }, 'past-hour': { type: 'boolean' }, start: { type: 'string' }, end: { type: 'string' }, incremental: { type: 'boolean' }, source: { type: 'string', multiple: true },
     run: { type: 'string' }, link: { type: 'string' }, context: { type: 'string' }, query: { type: 'string' }, backend: { type: 'string' }, limit: { type: 'string' }, out: { type: 'string' }, format: { type: 'string' }, 'raw-csv': { type: 'boolean' },
@@ -81,13 +83,14 @@ export async function main(argv = process.argv.slice(2)) {
   const parsed = options(argv), o = parsed.values, command = parsed.positionals[0];
   if (o.help || !command) { process.stdout.write(HELP); return 0; }
   if (parsed.positionals.length !== 1 || !o.config) fail('USAGE', 'Choose one command and --config. Use --help.');
-  if (!['doctor', 'inventory', 'verify-content', 'pull', 'collect', 'resume', 'read', 'search', 'export', 'backup', 'purge', 'status'].includes(command)) fail('USAGE', 'Unknown command.');
+  if (!['doctor', 'inventory', 'verify-content', 'pull', 'collect', 'resume', 'read', 'search', 'export', 'pack', 'backup', 'purge', 'status'].includes(command)) fail('USAGE', 'Unknown command.');
   const config = loadConfig(o.config); const ticketSnapshot = snapshot(config);
   const sources = o.source?.map(id);
   const abort = new AbortController(); const stop = () => abort.abort();
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
-  const release = acquireLock(config.dataDir); let store;
+  let release, store;
   try {
+    release = acquireLock(config.dataDir);
     if (command !== 'doctor') assertLive(config, { content: ['pull', 'collect', 'resume', 'read', 'search'].includes(command) });
     assertSpace(config.dataDir, config.limits.minFreeBytes);
     store = new Store(config.dataDir, config.limits);
@@ -100,6 +103,10 @@ export async function main(argv = process.argv.slice(2)) {
     else if (command === 'status') { const r = store.run(o.run); result = { runId: r.id, status: r.status, spec: r.spec, ranges: store.ranges(r.id), counts: store.counts() }; }
     else if (command === 'backup') result = await makeBackup(store, o.out ?? fail('USAGE', '--out is required.'));
     else if (command === 'purge') result = purge(store, { guild: config.guildId, authorId: o.author, before: o.before ? time(o.before) : undefined, confirm: o.confirm, copiesAcknowledged: o['copies-acknowledged'] });
+    else if (command === 'pack') {
+      if (!o.run || !o.out || sources || o.start || o.end || o.format || o['past-hour'] || o['raw-csv']) fail('USAGE', 'pack needs --run and --out, without range/source/format overrides.');
+      result = await packBundle(store, config, cachedInventory(store, config, ticketSnapshot), o.run, o.out);
+    }
     else if (command === 'export' || (command === 'search' && (o.backend ?? 'local') === 'local')) {
       const cached = cachedInventory(store, config, ticketSnapshot);
       const allowed = cached.sources.filter(s => s.selection === 'included' && (!sources?.length || sources.includes(s.id))).map(s => s.id);
@@ -137,7 +144,7 @@ export async function main(argv = process.argv.slice(2)) {
     }
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
     return result.export?.status === 'partial' || ['partial', 'cached-unverified', 'configuration-only', 'data-purged'].includes(result.status) ? 2 : 0;
-  } finally { try { store?.close(); } finally { release(); process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop); } }
+  } finally { try { store?.close(); } finally { try { release?.(); } finally { process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop); } } }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().then(code => { process.exitCode = code; }).catch(error => {
