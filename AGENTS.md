@@ -1,5 +1,9 @@
 # Pixie Reader operations
 
+## Credential-use hold — user clarification 2026-11-04
+
+The user states that credential access was granted only to Grok, not Codex. **Do not load the local Pixie credential, retrieve its Keychain fallback, invoke authenticated checks or use it for Discord requests unless the human explicitly confirms Codex's authorization after this clarification.** Prior test setup and file existence are not sufficient to lift this hold. Do not delete, migrate, reset or rotate any credential or change Grok's setup without authorization. The earlier reusable-launcher instructions describe capability, not current permission to use it.
+
 - Follow the user's global hidden-browser/no-screen-sharing instructions. No browser is needed for collector calls.
 - For reusable Mac access, run `/bin/zsh -f "/Users/bot/Documents/ChatGPT/Pixie Chess/scripts/pixie-reader.zsh" [--profile pixie|test] COMMAND`.
 - Default `pixie` is application `1561958581408899144`, guild `1483585682621337825`. `test` uses the same application, guild `1480800659451154554`. Never silently substitute the test server when Pixie access fails.

@@ -1,5 +1,7 @@
 # Reusable Pixie access from Codex and Grok
 
+**Authorization hold (2026-11-04):** the user clarified that they granted token access only to Grok. Codex will not use the local credential again pending explicit confirmation. Earlier successful checks describe what happened, not continuing authorization. No token was deleted/reset, and Grok's setup was not changed.
+
 Codex can call Discord directly from this Mac without Grok credits or SSH. Grok's existing remote collector is unchanged. This is the **same Discord bot account**, not a shared process/database: local and remote checkpoints are independent. Do not run competing routine pulls or copy/replace either SQLite database. No public relay, scheduler or daemon is introduced.
 
 ## Commands
