@@ -1,7 +1,7 @@
 # Pixie Reader — Trueo flow bridge audit
 
-**Date:** 2026-11-04  
-**Scope:** reconciliation with Trueo's working pull/store/archive flow; review-ready code, not production certification.  
+**Date:** 2026-11-04
+**Scope:** reconciliation with Trueo's working pull/store/archive flow; review-ready code, not production certification.
 **Constraints:** No credential/token read, Keychain call, authenticated Discord request, live message access, permission change, SOV raw-message upload, or production DB/checkpoint change. All collection/export evidence is synthetic and disposable.
 
 ## Executive result
@@ -24,9 +24,9 @@ Archive discovery is not resumable. With 20 synthetic archived pages, a 10-reque
 
 Evidence: `PROBE-EVIDENCE.json` F3: both attempts 4 discovery pages, first cursor null, zero history calls.
 
-### P2 — Narrow-source pulls over-discover archives and have no dedicated guild/source/time index
+### P2 — Narrow-source pulls over-discover archives
 
-A one-channel synthetic pull still made 76 archive calls, 72 outside the selected channel. Both start and end discovery are global. The shipped `(guild,created,id_key)` index accelerates time-bounded scans but not source filtering; source-specific reads still inspect the broader time range. Correctness is unaffected. Scope archive traversal by selected sources/read links where possible and evaluate a `(guild,source,created,id_key)` index migration for large stores; measure write/disk cost. Do not infer missing sources from a narrowed discovery pass.
+A one-channel synthetic pull still made 76 archive calls, 72 outside the selected channel. Both start and end discovery are global. Correctness is unaffected. Scope archive traversal by selected sources/read links where possible. Do not infer missing sources from a narrowed discovery pass. Both `message_range(guild,source,created,id_key)` and `message_time(guild,created,id_key)` indexes already exist; the measured selected-source query used `message_time`. This is not evidence of a missing source/time index.
 
 Evidence: `PROBE-EVIDENCE.json` I1; benchmark query plans.
 
@@ -54,7 +54,7 @@ Evidence: `PROBE-EVIDENCE.json` I1; benchmark query plans.
 
 | Workload | 20k | 100k |
 |---|---:|---:|
-| Raw ingest | 251.65 ms | 1,350.82 ms |
+| Raw ingest | 283.59 ms | 1,416.24 ms |
 | Guild/time query plan | `message_time` | `message_time` |
 | Verified gzip pack | 388.93 ms / 437 KB compressed | 1,480.73 ms / 2.16 MB compressed |
 | Backup | 83.74 ms | 399.77 ms |
