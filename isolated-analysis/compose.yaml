@@ -1,0 +1,87 @@
+name: pixie-isolated-analysis
+services:
+  broker:
+    image: pixie-analysis:0.169.0
+    build: .
+    entrypoint: ["python3", "/opt/pixie/proxy.py"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    cpus: 0.5
+    mem_limit: 128m
+    volumes:
+      - broker:/broker
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; s=socket.socket(socket.AF_UNIX); s.connect('/broker/connect.sock'); s.close()"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  analysis:
+    image: pixie-analysis:0.169.0
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    cpus: 2
+    mem_limit: 2g
+    init: true
+    environment:
+      HTTPS_PROXY: http://127.0.0.1:3128
+      HTTP_PROXY: http://127.0.0.1:3128
+      ALL_PROXY: http://127.0.0.1:3128
+      NO_PROXY: localhost,127.0.0.1
+      PIXIE_ANALYSIS_GUILD: ${PIXIE_ANALYSIS_GUILD:?Select the Pixie profile}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=268435456,mode=1777
+    volumes:
+      - type: bind
+        source: ${PIXIE_ANALYSIS_INPUT:?Set the exact archive directory}
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PIXIE_ANALYSIS_REPORTS:?Set a dedicated report directory}
+        target: /reports
+        bind:
+          create_host_path: false
+      - auth:/home/node/.codex
+      - type: volume
+        source: broker
+        target: /broker
+        read_only: true
+    depends_on:
+      broker:
+        condition: service_healthy
+  # Login/status use the same isolated identity, without message/report mounts.
+  auth:
+    image: pixie-analysis:0.169.0
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    cpus: 2
+    mem_limit: 2g
+    init: true
+    environment:
+      HTTPS_PROXY: http://127.0.0.1:3128
+      HTTP_PROXY: http://127.0.0.1:3128
+      ALL_PROXY: http://127.0.0.1:3128
+      NO_PROXY: localhost,127.0.0.1
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=268435456,mode=1777
+    volumes:
+      - auth:/home/node/.codex
+      - type: volume
+        source: broker
+        target: /broker
+        read_only: true
+    depends_on:
+      broker:
+        condition: service_healthy
+volumes:
+  broker:
+  auth:

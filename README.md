@@ -77,3 +77,14 @@ Latest [bridge audit](docs/AUDIT-BRIDGE-2026-11-04.md) records tested fixes and 
 
 ### CSV formula neutralisation (Grok audit)
 By default, CSV export prefixes formula-leading cells with a quote (`'`), including LF, full-width triggers and leading whitespace/BOM cases. This reduces risk but is **not a universal spreadsheet-safety guarantee**, especially after save/reopen. RFC 4180 quoting always applies. Pass `--raw-csv` with `--format csv` for exact text for machine ingestion; never open raw CSV in a spreadsheet. JSONL preserves structured source payloads. The manifest records `csvMode` (`formula-neutralised` or `raw`). See the [2026-11-04 audit](docs/AUDIT-2026-11-04.md).
+
+## Isolated analysis (Trueo workflow port, 2026-11-16)
+
+The optional [Docker analysis workflow](isolated-analysis/README.md) processes a
+verified Pixie `pack` bundle in a separate, resource-limited container, with a
+model-only network broker and its own model login. It does not containerize the
+collector, authorize credentials, install a scheduler or copy Trueo data.
+
+See the [full update mapping](docs/TRUEO-UPDATES-2026-11-16.md) for already-shared
+collector changes, new Docker steps, intentional server-specific differences,
+tests and remaining limitations. No live Pixie activation was performed.

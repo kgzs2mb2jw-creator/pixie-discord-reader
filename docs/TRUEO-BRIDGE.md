@@ -34,3 +34,10 @@ The scoped Mac launcher also supports `pack`, and local/default-local search no 
 - Validated CLI configs default to 1000ms between transport starts, including concurrent REST buckets within a client. Discord cooldowns can be longer. Low-level injected fixture clients can opt out; no multi-client/cross-host coordination exists. Keep one authoritative collector per server and serialize use.
 - `pack` is optional, not on every pull. JSONL.gz is the sole archival body format; no redundant CSV/Markdown or SQLite copies in SOV. The private SQLite store still grows as the working cache, so compression does not replace working-disk planning. Disk headroom checks use filesystem free space, not a storage counter.
 - Review unresolved audit findings before production, especially re-ingestion after purge and large archive discovery. No background schedule, zero-loss, legal approval or production readiness is implied.
+
+## 2026-11-16 follow-up
+
+The [complete update map](TRUEO-UPDATES-2026-11-16.md) records the later Docker
+analysis process and the scoped Pixie port. Use [the isolated launcher](../isolated-analysis/README.md)
+for raw-message analysis, not desktop message ingestion. Collection still stays
+on its authorized host; Docker analysis has separate Pixie model authentication.

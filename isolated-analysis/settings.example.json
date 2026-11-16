@@ -1,0 +1,6 @@
+{
+  "profile": "pixie",
+  "input": "/absolute/path/to/a/Pixie/pack/bundle",
+  "reports": "~/Library/Application Support/Pixie Reader/isolated-analysis/pixie/reports",
+  "allowModelTransfer": false
+}

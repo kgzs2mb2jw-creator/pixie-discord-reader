@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!AGENTS.md
+!bridge.py
+!proxy.py
+!verify.py
+!archive.py

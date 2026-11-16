@@ -15,3 +15,6 @@ exports/
 backups/
 coverage/
 .DS_Store
+__pycache__/
+*.pyc
+isolated-analysis/settings.local.json

@@ -1,0 +1,31 @@
+{
+  "captured": "2026-11-16",
+  "scope": "Code/configuration examples only; no credentials, message bodies, private configuration or reports.",
+  "files": {
+    "isolated-analysis/AGENTS.md": "c5da14d7c242f632cb7ccd52050c87de6e26b3d10479996010c065993d9b8557",
+    "isolated-analysis/README.md": "4828b9d1d1c77a979a7f0fccdace8795730027a18c54e6f12cc503bf6df957ff",
+    "isolated-analysis/Dockerfile": "a554fcd062ed0f5c91e8f5e6b792a0e6f081e3c83ccfe9525712cd43052dd645",
+    "isolated-analysis/compose.yaml": "1e253abfa3f289cea94613507542882f2ba0a1552bcfc1106114c7841607cb93",
+    "isolated-analysis/.dockerignore": "e86a46a1944f4ee243acc4f27f9d8ab8e7d6ab90c90086735ed38e1045dd3683",
+    "isolated-analysis/run.zsh": "d4606a892382777f522f9fbba6a4e9d1f29c8bac5d89177302efc359b9b3224d",
+    "isolated-analysis/bridge.py": "1592dfedbe48e3868db49ef759b1df43af8354de9f418ac5653d138143c21afa",
+    "isolated-analysis/proxy.py": "392186677b296f34fec2965e546cb90e8c154e7ef26f75a9c911f6d71ef32897",
+    "isolated-analysis/verify.py": "bfeec400a8694ba310f592b5b251ef9646cfc82b11ec6ccf32aabbba95f37b6f",
+    "runtime-update/core.mjs": "582b175acc3f697d7d8241f6124516ab2eef4abf24607868d5683f4dffb838c8",
+    "runtime-update/discord.mjs": "083540cdd5e859e329f43adc6dc9f04a3ce270ccf4e3524d7a6a175a77817e3c",
+    "runtime-update/records.mjs": "20d0385997bbedccdc0bfd90e9d6e643823d2d9ec9c0c6a61dbaec467dfec18d",
+    "runtime-update/collect.mjs": "3f5b3ab6136cc3789474f3333e51ea2356735100978f20ec8d28818ad85e8d5c",
+    "runtime-update/store.mjs": "35475405943e0993407a7a97bd86a9e8156274deb78b925ba6208757c6ffd07e",
+    "runtime-update/trueo-collection.test.mjs": "759c04cfc14122fee66a38021c27a02158800f647278a6feb1fb37918ae29692",
+    "runtime-update/CHANGE-NOTES.md": "9a1e862bdda9faaa2eee93465ade7393e0bd3af069d391fe2a94f3cb17951dc3",
+    "runtime-update/MANIFEST.json": "3ad4792a61c453da111811283117d0588ddbd085fb5eb5a15f4300c36c128d3c",
+    "trueo-reader.zsh": "cafdc5709ee2b9d057d9065d3c0789d7223497c5df30b9e918d60330b93932f6",
+    "validate-trueo-config.mjs": "f75536944fb9540075bafa1a9bb0c4e9dfe8291521946fa542ac25d7eea04157",
+    "prepare-trueo.mjs": "2e2a798a491488f49709e0df1ff485b3456dbfc9389cbd51bac988935064ad04",
+    "check-trueo-access.mjs": "aced5469b48dd05ab7abde619b47ccf680c4979020228104abab1623dd9c9349",
+    "pack-trueo.mjs": "f10271443b04407d4d8d4a2b5be115b9ebe0cb35fb1457f0a0d6f692df353c49",
+    "publish-trueo-sov.py": "ecb86dd269f6d83f83fa8bdbcb1f539921c6eb85294150e085046486704670e5",
+    "config.trueo.example.json": "45bd2919037175390bf7c49c726cf4795528a1c0c1ed8bf76476cbce7883b6dc",
+    "connect-trueo.zsh": "a49bf3c0824ae73dc39f7886b0ebfbf4e92e82cb51cf14be97ddaf8b8270003e"
+  }
+}
