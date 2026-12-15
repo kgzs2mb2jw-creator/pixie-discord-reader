@@ -51,7 +51,7 @@ export async function collect(api, store, config, request, { ticketSnapshot, inv
   for (const old of prior?.inventory.sources ?? []) if (!union.has(old.id)) union.set(old.id, { ...old, selection: 'inaccessible' });
   const selected = chooseSources({ sources: [...union.values()] }, spec.sources);
   const report = { schemaVersion: 1, runId, guildId: config.guildId, start: new Date(spec.start).toISOString(), end: new Date(spec.end).toISOString(),
-    status: 'partial', mode: spec.incremental ? 'incremental' : 'window', sources: [], issues: [...current.issues], requests: 0,
+    status: 'partial', mode: spec.incremental ? 'incremental' : 'window', sources: [], unavailableSources: current.unavailableSources ?? [], issues: [...current.issues], requests: 0,
     limitation: 'Retrievable bot-authorized history as observed; not atomic, not zero-loss. Deleted/transient/unavailable content may be absent.' };
   for (const source of selected) {
     if (source.selection === 'excluded') { report.sources.push({ sourceId: source.id, status: 'intentionally-excluded', ticketState: source.ticketState }); continue; }

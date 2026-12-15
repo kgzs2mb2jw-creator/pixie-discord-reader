@@ -1,5 +1,7 @@
 # Trueo → Pixie update bridge — 2026-11-16
 
+> Historical review. See the [changelog](../CHANGELOG.md) and [current setup](SETUP.md) for later changes.
+
 ## Scope and result
 
 Compared the current local Trueo implementation, its recorded runtime update,

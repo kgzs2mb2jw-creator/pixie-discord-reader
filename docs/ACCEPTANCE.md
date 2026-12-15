@@ -1,5 +1,7 @@
 # Acceptance and verification status
 
+> Historical review. See the [changelog](../CHANGELOG.md) and [current setup](SETUP.md) for later changes.
+
 This is a **fixture-tested initial implementation, not a live-certified Discord deployment**. No production token, live messages, box runtime/persistence/encryption or actual Tickets v2 settings were used. Code review here is a self-review, not independent Grok/security approval.
 
 ## Recorded build checks (2026-10-20, Melbourne)

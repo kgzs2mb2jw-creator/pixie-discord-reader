@@ -1,0 +1,21 @@
+{
+  "collectionMode": "pixie-collection-only-v1",
+  "applicationId": "1561958581408899144",
+  "guildId": "1483585682621337825",
+  "dataDir": "/absolute/private/encrypted/pixie-reader-data",
+  "initialBackfillStart": null,
+  "excludedSourceIds": [],
+  "preserveRawMessages": true,
+  "allowPostingPermissions": true,
+  "limits": {
+    "maxRequests": 2000,
+    "maxSeconds": 300,
+    "minFreeBytes": 268435456,
+    "minRequestIntervalMs": 1000
+  },
+  "deployment": {
+    "enabled": false,
+    "persistentLocalDiskVerified": false,
+    "encryptionAtRestVerified": false
+  }
+}

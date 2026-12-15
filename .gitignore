@@ -18,3 +18,15 @@ coverage/
 __pycache__/
 *.pyc
 isolated-analysis/settings.local.json
+
+# Runtime state and review artifacts
+outputs/
+sites/
+reports/
+archives/
+*.jsonl
+*.jsonl.gz
+*.csv
+bot-token
+config.*.local.json
+settings.*.local.json

@@ -1,5 +1,6 @@
 """Operator-only Docker launcher. Never loads Discord or desktop model credentials."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,11 +9,14 @@ import shutil
 import stat
 import subprocess
 import sys
+from input_set import FORMAT as SET_FORMAT, members as set_members
+from x_archive import FORMAT as X_FORMAT, validate as validate_x_archive
 
 HERE = Path(__file__).resolve().parent
 APPLICATION = '1561958581408899144'
 GUILDS = {'pixie': '1483585682621337825', 'test': '1480800659451154554'}
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+MAX_CSV_BYTES = 128 * 1024 * 1024
 
 
 def reject(message):
@@ -44,6 +48,49 @@ def validate_archive(root, profile):
     if not root.is_dir():
         reject('Archive directory does not exist; use a completed pack bundle.')
     manifest = read_json(canonical(root / 'manifest.json'))
+    if isinstance(manifest, dict) and manifest.get('format') == SET_FORMAT:
+        for entry, child in set_members(root, manifest, APPLICATION, GUILDS[profile]):
+            validate_archive(child, profile)
+        return root
+    if isinstance(manifest, dict) and manifest.get('format') == X_FORMAT:
+        validate_x_archive(root, APPLICATION, GUILDS[profile])
+        return root
+    if isinstance(manifest, dict) and manifest.get('format') == 'csv-latest-check':
+        if (manifest != {k: manifest.get(k) for k in ('applicationId', 'guildId', 'format', 'sourceId', 'sourceFileName', 'file', 'bytes', 'sha256')} or
+                manifest.get('applicationId') != APPLICATION or manifest.get('guildId') != GUILDS[profile] or
+                not re.fullmatch(r'[0-9]{17,20}', str(manifest.get('sourceId', ''))) or
+                manifest.get('file') != 'messages.csv' or type(manifest.get('bytes')) is not int or
+                not 1 <= manifest['bytes'] <= MAX_CSV_BYTES or
+                not re.fullmatch(r'[0-9a-f]{64}', str(manifest.get('sha256', '')))):
+            reject('Invalid CSV comparison manifest')
+        source_name = manifest.get('sourceFileName', '')
+        match = re.fullmatch(r'_{1,3}[A-Za-z0-9_-]+-([0-9]{17,20})\.csv', source_name)
+        if not match or match.group(1) != manifest['sourceId']:
+            reject('CSV filename/source identity mismatch')
+        csv_path = root / 'messages.csv'
+        if csv_path.is_symlink() or not csv_path.is_file() or csv_path.stat().st_nlink != 1 or csv_path.stat().st_size != manifest['bytes']:
+            reject('Unsafe or mismatched CSV file')
+        digest = hashlib.sha256()
+        with csv_path.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(65536), b''):
+                digest.update(chunk)
+        if digest.hexdigest() != manifest['sha256']:
+            reject('CSV integrity mismatch')
+        expected = {'manifest.json', 'messages.csv'}
+        actual = set()
+        for folder, dirs, files in os.walk(root, followlinks=False):
+            for name in dirs:
+                item = canonical(Path(folder) / name)
+                if item.is_symlink():
+                    reject('CSV bundle contains a symlink')
+            for name in files:
+                item = canonical(Path(folder) / name)
+                if item.is_symlink() or not stat.S_ISREG(item.stat().st_mode) or item.stat().st_nlink != 1:
+                    reject('CSV bundle contains a special or linked file')
+                actual.add(item.relative_to(root).as_posix())
+        if actual != expected:
+            reject('CSV bundle contains unexpected files')
+        return root
     if not isinstance(manifest, dict) or not isinstance(manifest.get('coverage'), dict):
         reject('Invalid manifest shape.')
     if (manifest.get('applicationId') != APPLICATION or
@@ -89,7 +136,7 @@ def validate_archive(root, profile):
     return root
 
 
-def validate_settings(path, *, create_reports=True):
+def validate_settings(path, *, create_reports=True, allow_csv=False):
     settings = read_json(canonical(path), 16384)
     if not isinstance(settings, dict):
         reject('Invalid settings shape.')
@@ -99,6 +146,9 @@ def validate_settings(path, *, create_reports=True):
     if profile not in GUILDS or type(settings['allowModelTransfer']) is not bool:
         reject('Invalid profile or model-transfer consent.')
     root = validate_archive(settings['input'], profile)
+    manifest = read_json(canonical(root / 'manifest.json'))
+    if manifest.get('format') == 'csv-latest-check' and not allow_csv:
+        reject('CSV comparison bundles are accepted only by compare-export')
     reports = canonical(settings['reports'])
     # Only a dedicated Pixie report tree, never an arbitrary writable host mount.
     base = canonical(Path.home() / 'Library/Application Support/Pixie Reader/isolated-analysis' / profile)
@@ -133,7 +183,11 @@ def local_context(docker, env):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--settings', type=Path, help='Explicit operator-authored analysis settings (not collector config)')
-    parser.add_argument('command', choices=['build', 'validate', 'verify', 'login', 'status', 'analyse', 'stop'])
+    parser.add_argument('--live-channel-id', help='Expected channel ID from the one-message Discord read')
+    parser.add_argument('--live-message-id', help='Metadata from the separately authorized, one-message Discord GET')
+    parser.add_argument('--live-timestamp', help='Timestamp from the separately authorized, one-message Discord GET')
+    parser.add_argument('--live-sha256', help='UTF-8 content digest; message text is never passed to Docker')
+    parser.add_argument('command', choices=['build', 'validate', 'verify', 'compare-export', 'ticket-stats', 'corpus-scan', 'community-stats', 'community-research', 'community-audit', 'community-identities', 'community-retention', 'community-profile-check', 'community-topics', 'community-topic-check', 'community-questions', 'community-question-check', 'x-context', 'integrated-check', 'login', 'status', 'analyse', 'stop'])
     parser.add_argument('question', nargs='?')
     args = parser.parse_args(argv)
     if (args.command == 'analyse') != bool(args.question):
@@ -142,10 +196,32 @@ def main(argv=None):
     env = docker_environment()
     # Build/login/status/stop require no archive or message access. The auth
     # service has no input/report mount and never uses desktop authentication.
-    if args.command in ('validate', 'verify', 'analyse'):
+    if args.command in ('validate', 'verify', 'compare-export', 'ticket-stats', 'corpus-scan', 'community-stats', 'community-research', 'community-audit', 'community-identities', 'community-retention', 'community-profile-check', 'community-topics', 'community-topic-check', 'community-questions', 'community-question-check', 'x-context', 'integrated-check', 'analyse'):
         if not args.settings:
             reject('Select an operator-authored --settings file; no archive is chosen automatically.')
-        settings, root, reports = validate_settings(args.settings, create_reports=args.command != 'validate')
+        settings, root, reports = validate_settings(args.settings, create_reports=args.command in ('verify', 'ticket-stats', 'corpus-scan', 'community-stats', 'community-research', 'community-audit', 'community-identities', 'community-retention', 'community-profile-check', 'community-topics', 'community-topic-check', 'community-questions', 'community-question-check', 'x-context', 'integrated-check', 'analyse'), allow_csv=args.command == 'compare-export')
+        manifest = read_json(canonical(root / 'manifest.json'))
+        if args.command == 'compare-export' and (manifest.get('format') != 'csv-latest-check' or settings['allowModelTransfer'] is not False):
+            reject('compare-export requires a CSV comparison bundle and disabled model transfer')
+        if args.command == 'compare-export':
+            if (not args.live_channel_id or not re.fullmatch(r'[1-9][0-9]{16,19}', args.live_channel_id) or
+                    args.live_channel_id != manifest.get('sourceId') or
+                    not args.live_message_id or not re.fullmatch(r'[1-9][0-9]{16,19}', args.live_message_id) or
+                    not args.live_timestamp or not re.fullmatch(r'[0-9a-f]{64}', args.live_sha256 or '')):
+                reject('compare-export requires only the live message ID, timestamp and SHA-256 metadata')
+            import datetime
+            try:
+                live_time = datetime.datetime.fromisoformat(args.live_timestamp.replace('Z', '+00:00'))
+                if live_time.tzinfo is None:
+                    reject('Live timestamp must include a timezone')
+            except ValueError:
+                reject('Invalid live timestamp')
+        if args.command == 'analyse' and manifest.get('format') not in ('jsonl.gz', SET_FORMAT):
+            reject('Analysis requires a complete raw Pixie pack bundle')
+        if args.command in ('ticket-stats', 'corpus-scan', 'community-stats', 'community-research', 'community-audit', 'community-identities', 'community-retention', 'community-profile-check', 'community-topics', 'community-topic-check', 'community-questions', 'community-question-check', 'x-context', 'integrated-check') and settings['allowModelTransfer']:
+            reject('Local ticket statistics require disabled model transfer')
+        if args.command in ('corpus-scan', 'community-stats', 'community-research', 'community-audit', 'community-identities', 'community-retention', 'community-profile-check', 'community-topics', 'community-topic-check', 'community-questions', 'community-question-check', 'x-context', 'integrated-check') and manifest.get('format') != SET_FORMAT:
+            reject('Corpus scan requires an exact multi-archive set')
         if args.command == 'validate':
             print(json.dumps({'valid': True, 'profile': settings['profile'], 'messageBodiesRead': False}))
             return 0
@@ -168,16 +244,80 @@ def main(argv=None):
 
     if args.command == 'build':
         run('build', 'broker')
+    elif args.command == 'ticket-stats':
+        # The dedicated service has no auth/broker mount and no network. Its
+        # fixed entrypoint verifies the boundary before reading aggregates.
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'stats')
+    elif args.command == 'corpus-scan':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'corpus')
+    elif args.command == 'community-stats':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'community')
+    elif args.command == 'community-research':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'community-research')
+    elif args.command == 'community-audit':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'community-audit')
+    elif args.command == 'community-identities':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'community-identities')
+    elif args.command == 'community-retention':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'community-retention')
+    elif args.command == 'community-profile-check':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'community-profile-check')
+    elif args.command == 'community-topics':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'community-topics')
+    elif args.command == 'community-topic-check':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'community-topic-check')
+    elif args.command in ('community-questions','community-question-check'):
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', args.command)
+    elif args.command == 'x-context':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'x-context')
+    elif args.command == 'integrated-check':
+        run('build', 'broker')
+        run('run', '--rm', '-T', '--no-deps', 'integrated-check')
     elif args.command == 'stop':
         run('down')  # Never --volumes: separate login is preserved.
     elif args.command == 'status':
         # Do not mount an archive or reports just to check container authentication.
         run('run', '--rm', '-T', '--no-deps', 'auth', 'codex', 'login', 'status')
-    else:
+    elif args.command == 'login':
         run('up', '-d', '--wait', 'broker')
-        if args.command == 'login':
-            run('run', '--rm', '--no-deps', 'auth', 'codex', 'login', '--device-auth')
+        run('run', '--rm', '--no-deps', 'auth', 'codex', 'login', '--device-auth')
+    elif args.command in ('verify', 'analyse', 'compare-export'):
+        if args.command == 'compare-export':
+            # Preserve an already-running user broker. If this comparison starts
+            # it, stop only that broker afterward; no daemon is left behind.
+            state = subprocess.run(command + ['ps', '--status', 'running', '--services', 'broker'],
+                                   env=env, check=True, capture_output=True, text=True).stdout.split()
+            started_here = 'broker' not in state
+            # The broker service owns the Dockerfile build definition shared by
+            # all image users; build it to refresh the comparison script.
+            run('build', 'broker')
+            if started_here:
+                run('up', '-d', '--wait', 'broker')
+            try:
+                # Reads the CSV only inside the constrained container, performs
+                # no model request, and emits metadata plus a digest only.
+                run('run', '--rm', '-T', 'compare', 'python3', '/opt/pixie/verify.py', '--compare-only')
+                run('run', '--rm', '-T', 'compare', 'python3', '/opt/pixie/compare_csv_latest.py',
+                    '--live-channel-id', args.live_channel_id,
+                    '--live-message-id', args.live_message_id, '--live-timestamp', args.live_timestamp,
+                    '--live-sha256', args.live_sha256)
+            finally:
+                if started_here:
+                    run('stop', 'broker')
         else:
+            run('up', '-d', '--wait', 'broker')
             run('run', '--rm', '-T', 'analysis', 'python3', '/opt/pixie/verify.py')
             if args.command == 'analyse':
                 run('run', '--rm', '-T', 'analysis', 'codex', 'exec', '--skip-git-repo-check',

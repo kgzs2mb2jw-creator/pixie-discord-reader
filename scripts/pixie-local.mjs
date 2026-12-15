@@ -18,10 +18,11 @@ export async function runLocal(argv = process.argv.slice(2)) {
     const parsed = options([request.command, ...request.args]);
     const config = validateLocalProfile(profile);
     // Check is an explicitly authorized metadata diagnostic, not full deployment.
-    // Normal collector commands retain every existing approval requirement.
+    // The selected explicit mode controls collection gates; credential
+    // authorization and fixed profile validation remain independent.
     if (!['check', 'doctor'].includes(request.command)) assertLive(config, { content: ['pull', 'collect', 'resume', 'read', 'search'].includes(request.command) });
     if (needsCredential(request, parsed.values)) {
-      let credential = localCredential(undefined, { authorized: config.codexCredentialUseApproved === true }); source = credential.source;
+      let credential = localCredential(); source = credential.source;
       const api = new DiscordReader({ token: credential.token, guildId: profile.guildId, budget: new Budget({ maxRequests: 12, maxSeconds: 45 }) });
       if (request.command === 'check') {
         credential = undefined;

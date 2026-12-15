@@ -37,7 +37,7 @@ def main():
         try:
             config = run('config', '--format', 'json', check=True)
             services = json.loads(config.stdout)['services']
-            analysis, broker, auth = (services[n] for n in ('analysis', 'broker', 'auth'))
+            analysis, broker, auth, compare = (services[n] for n in ('analysis', 'broker', 'auth', 'compare'))
             for service in (analysis, auth):
                 assert service['network_mode'] == 'none' and service['read_only']
                 assert service['cap_drop'] == ['ALL'] and service['security_opt'] == ['no-new-privileges:true']
@@ -46,6 +46,13 @@ def main():
             assert not any(v['type'] == 'bind' for v in auth['volumes'])
             assert set(v['target'] for v in analysis['volumes']) == {'/input', '/reports', '/broker', '/home/node/.codex'}
             assert next(v for v in analysis['volumes'] if v['target'] == '/input')['read_only']
+            assert set(v['target'] for v in compare['volumes']) == {'/input', '/broker'}
+            assert all(v['read_only'] for v in compare['volumes'])
+            assert compare['network_mode'] == 'none' and compare['read_only'] and compare['cap_drop'] == ['ALL']
+            assert '/home/node/.codex' not in {v['target'] for v in compare['volumes']}
+            assert '/reports' not in {v['target'] for v in compare['volumes']}
+            assert '/home/node/.codex' not in {v['target'] for v in compare['volumes']}
+            assert '/reports' not in {v['target'] for v in compare['volumes']}
             run('up', '-d', '--wait', 'broker', check=True, timeout=90)
             offline = run('run', '--rm', '-T', 'analysis', 'python3', '/opt/pixie/verify.py', '--offline', check=True, timeout=90)
             offline_result = json.loads(offline.stdout)

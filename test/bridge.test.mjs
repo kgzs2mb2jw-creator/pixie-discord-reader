@@ -112,7 +112,7 @@ test('bridge: repeated busy lock failures do not leak signal listeners', async t
   for (let i = 0; i < 3; i++) await assert.rejects(main(['doctor', '--config', file]), { code: 'BUSY' });
   assert.deepEqual(['SIGINT', 'SIGTERM'].map(s => process.listenerCount(s)), before);
 });
-test('bridge: scoped launcher searches approved local cache without credential access; native remains held', t => {
+test('bridge: scoped launcher searches approved local cache without credential access; native requires a valid dedicated credential', t => {
   const home = temp(t), profile = localProfile('test', home); mkdirSync(profile.dataDir, { recursive: true, mode: 0o700 });
   const c = { ...config(profile.dataDir), applicationId: profile.applicationId, guildId: profile.guildId, codexCredentialUseApproved: false, deployment };
   writeFileSync(profile.configPath, JSON.stringify(c), { mode: 0o600 });
@@ -124,8 +124,9 @@ test('bridge: scoped launcher searches approved local cache without credential a
   for (const args of [[], ['--backend=local'], ['--backend', 'local']]) {
     const child = run(args); assert.equal(child.status, 2, child.stderr); assert.equal(JSON.parse(child.stdout).returned, 1);
   }
+  writeFileSync(join(profile.base, 'bot-token'), '', { mode: 0o600 });
   for (const backend of ['auto', 'native']) {
-    const child = run(['--backend', backend]); assert.equal(child.status, 1); assert.equal(JSON.parse(child.stderr).error.code, 'LOCAL_ACCESS_NOT_APPROVED');
+    const child = run(['--backend', backend]); assert.equal(child.status, 1); assert.equal(JSON.parse(child.stderr).error.code, 'TOKEN_REQUIRED');
   }
   for (const backend of ['local', 'auto', 'native']) assert.equal(needsCredential({ command: 'search' }, options(['search', '--backend', backend]).values), backend !== 'local');
 });

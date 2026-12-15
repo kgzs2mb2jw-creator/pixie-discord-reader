@@ -42,13 +42,19 @@ for name, path in [('input_read_only', '/input/.pixie-boundary-test'), ('root_re
         checks[name] = False
     except OSError:
         checks[name] = True
-report = Path('/reports/.pixie-boundary-test')
-try:
-    report.write_text('dummy')
-    report.unlink()
-    checks['reports_writable'] = True
-except OSError:
-    checks['reports_writable'] = False
+compare_only = sys.argv[1:] == ['--compare-only']
+aggregate_only = sys.argv[1:] == ['--aggregate-only']
+if compare_only or aggregate_only:
+    codex_home = Path('/home/node/.codex')
+    checks['model_credentials_not_mounted'] = not codex_home.exists() or not any(codex_home.iterdir())
+if not compare_only:
+    report = Path('/reports/.pixie-boundary-test')
+    try:
+        report.write_text('dummy')
+        report.unlink()
+        checks['reports_writable'] = True
+    except OSError:
+        checks['reports_writable'] = False
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as inspector:
     active = []
     for _, name in socket.if_nameindex():
@@ -63,16 +69,20 @@ try:
     checks['direct_network_blocked'] = False
 except OSError:
     checks['direct_network_blocked'] = True
-for target in ('example.com:443', 'discord.com:443', '127.0.0.1:443', 'host.docker.internal:443', 'api.openai.com:80', 'api.openai.com.evil.example:443'):
+if aggregate_only:
+    checks['broker_not_mounted'] = not Path('/broker/connect.sock').exists()
+    checks['no_proxy_environment'] = not any(k in os.environ for k in ('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY'))
+for target in (() if aggregate_only else ('example.com:443', 'discord.com:443', '127.0.0.1:443', 'host.docker.internal:443', 'api.openai.com:80', 'api.openai.com.evil.example:443')):
     with socket.create_connection(('127.0.0.1', 3128), timeout=3) as connection:
         connection.sendall(f'CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n'.encode())
         checks['proxy_blocks_' + target] = connection.recv(4096).startswith(b'HTTP/1.1 403')
 # Test-only offline mode checks isolation without contacting the provider. The
 # production launcher never supplies this flag; analyse always requires TLS too.
+local_boundary_only = sys.argv[1:] == ['--local-boundary-only']
 offline = sys.argv[1:] == ['--offline']
-if sys.argv[1:] and not offline:
+if sys.argv[1:] and not (offline or local_boundary_only or compare_only or aggregate_only):
     raise SystemExit(2)
-if not offline:
+if not (offline or local_boundary_only or compare_only or aggregate_only):
     try:
         with urllib.request.urlopen('https://auth.openai.com/.well-known/openid-configuration', timeout=20) as response:
             checks['model_route_tls_verified'] = response.status == 200
@@ -80,5 +90,7 @@ if not offline:
         checks['model_route_tls_verified'] = error.code in (400, 401, 403, 404)
     except OSError:
         checks['model_route_tls_verified'] = False
-print(json.dumps({'passed': all(checks.values()), 'offlineTestOnly': offline, 'checks': checks}, indent=2))
+print(json.dumps({'passed': all(checks.values()), 'offlineTestOnly': offline,
+                  'localBoundaryOnly': local_boundary_only, 'compareOnly': compare_only,
+                  'aggregateOnly': aggregate_only, 'checks': checks}, indent=2))
 raise SystemExit(0 if all(checks.values()) else 1)

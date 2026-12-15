@@ -1,5 +1,7 @@
 # Pixie Reader — Trueo flow bridge audit
 
+> Historical review. See the [changelog](../CHANGELOG.md) and [current setup](SETUP.md) for later changes.
+
 **Date:** 2026-11-04
 **Scope:** reconciliation with Trueo's working pull/store/archive flow; review-ready code, not production certification.
 **Constraints:** No credential/token read, Keychain call, authenticated Discord request, live message access, permission change, SOV raw-message upload, or production DB/checkpoint change. All collection/export evidence is synthetic and disposable.

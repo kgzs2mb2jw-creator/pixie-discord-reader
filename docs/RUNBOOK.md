@@ -1,6 +1,10 @@
 # Operations
 
-All commands are one-shot; no daemon/schedule exists. Resolve setup gates first. Use one configured token/collector and one dedicated private encrypted data directory. Do not concurrently invoke the token through other collectors with independent rate-limit assumptions.
+Use the selected [profile setup](SETUP.md), a dedicated private encrypted data
+directory and one authoritative collector per guild. The
+[Pixie collection-only mode](PIXIE-COLLECTION-ONLY.md) allows existing elevated
+permissions with a warning while retaining effective read checks and GET-only
+transport.
 
 ## Pull and resume
 
@@ -19,9 +23,34 @@ Records and page cursors commit together. A completed continuous boundary is pro
 
 Changing an established `pull --start` backward is rejected rather than silently skipping that requested backfill; use an explicit ad-hoc `collect --start/--end` for older history. An incremental end older than a source's completed checkpoint is rejected for that source before fetching history. A fresh inventory marks disappeared sources inaccessible in the cache. Cached export/search also applies the current stricter permission policy; relaxing a previous denial requires fresh inventory. These are observations, not an offline proof of present Discord access.
 
+## Coverage and reconciliation
+
+1. Run `inventory` and review the intended text channels, support parents and
+   forum containers. Check child threads as individual sources. Use both active
+   and archive coverage and record discovery issues, denied sources and fetch
+   failures. Recheck previously saved source IDs that disappear; access loss
+   alone cannot establish deletion or ticket closure.
+2. Check the run manifest for each source's requested interval, completion and
+   message counts. A saved checkpoint marks the end of that source's last
+   completed routine pull. Resume partial work by run ID. Reconcile suspected
+   older gaps with a bounded reread or independent authorized export.
+3. Compare records using guild, source/thread and message IDs. Compare time
+   coverage per source, including feedback forum posts and ticket threads.
+   Checkpoints deduplicate within the working SQLite store. When comparing with
+   external exports or SOV, use that destination's prior capture manifests and
+   message IDs; the collector has no remote SOV index.
+4. For a completed run collected with `preserveRawMessages: true`, use
+   `pack --run UUID --out APPROVED_DATA/archives/unique-run`. It writes verified
+   gzip JSONL shards by source and UTC month, with counts and SHA-256 hashes.
+   Require the final `manifest.json` and verify counts and hashes after any
+   approved copy. Keep credentials, private config and SQLite out of SOV.
+
+An archived ticket can still have an outstanding issue. Review the latest
+substantive messages and explicit closure evidence when reporting follow-ups.
+
 ## Read/search/export
 
-`read --link https://discord.com/channels/SERVER/CHANNEL/MESSAGE --context 10` returns the full requested message and labelled bounded context (0–49 requested per side, API's around behavior determines actual available context). Current source access/ticket classification and the content canary are checked first.
+`read --link https://discord.com/channels/SERVER/CHANNEL/MESSAGE --context 10` returns the full requested message and labelled bounded context (0–49 requested per side, API's around behavior determines actual available context). The selected profile checks live source access and message content first.
 
 `search --query TEXT --start ISO --end ISO` defaults to bounded **local** observations. `--backend auto` tries native scoped search then local fallback where supported; `--backend native` requires native availability. Literal local matching includes form/embed/component text, scans at most 100,000 saved records within the selected time/source range and reports actual counts/pause/truncation. Native totals/index results aren't exhaustive history and lack reaction fields; direct-read current evidence when needed. Never say no issue exists after a partial search.
 

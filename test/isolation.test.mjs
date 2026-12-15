@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 test('isolated analysis host, archive and broker synthetic regressions', () => {
   const cwd = fileURLToPath(new URL('../isolated-analysis/', import.meta.url));
-  const result = spawnSync('python3', ['-B', '-m', 'unittest', '-v', 'test_isolation.py'], {
+  const result = spawnSync('python3', ['-B', '-m', 'unittest', 'discover', '-v', '-p', 'test_*.py'], {
     cwd, encoding: 'utf8', timeout: 30000,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PYTHONDONTWRITEBYTECODE: '1' },
   });

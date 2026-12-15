@@ -55,6 +55,107 @@ services:
     depends_on:
       broker:
         condition: service_healthy
+  # Body-free CSV verification/comparison; no model auth volume, reports mount,
+  # or agent invocation is present in this service.
+  compare:
+    image: pixie-analysis:0.169.0
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    cpus: 2
+    mem_limit: 2g
+    init: true
+    environment:
+      HTTPS_PROXY: http://127.0.0.1:3128
+      HTTP_PROXY: http://127.0.0.1:3128
+      ALL_PROXY: http://127.0.0.1:3128
+      NO_PROXY: localhost,127.0.0.1
+      PIXIE_ANALYSIS_GUILD: ${PIXIE_ANALYSIS_GUILD:?Select the Pixie profile}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=268435456,mode=1777
+    volumes:
+      - type: bind
+        source: ${PIXIE_ANALYSIS_INPUT:?Set the exact archive directory}
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: broker
+        target: /broker
+        read_only: true
+    depends_on:
+      broker:
+        condition: service_healthy
+  # Local aggregate computation: no model, broker, authentication or network.
+  stats: &local_stats
+    image: pixie-analysis:0.169.0
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/ticket_stats.py"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    cpus: 2
+    mem_limit: 2g
+    init: true
+    environment:
+      PIXIE_ANALYSIS_GUILD: ${PIXIE_ANALYSIS_GUILD:?Select the Pixie profile}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=268435456,mode=1777
+    volumes:
+      - type: bind
+        source: ${PIXIE_ANALYSIS_INPUT:?Set the exact archive directory}
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PIXIE_ANALYSIS_REPORTS:?Set a dedicated report directory}
+        target: /reports
+        bind:
+          create_host_path: false
+  corpus:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/corpus_scan.py"]
+  community:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/community_stats.py"]
+  community-research:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/community_research.py"]
+  community-audit:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/community_audit.py"]
+  community-identities:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/contributor_inventory.py"]
+  community-retention:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/retention_profiles.py"]
+  community-profile-check:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/profile_source_check.py"]
+  community-topics:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/topic_trends.py"]
+  community-topic-check:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/topic_trends.py --check"]
+  community-questions:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/question_trends.py"]
+  community-question-check:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/question_trends.py --check"]
+  x-context:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/x_context.py"]
+  integrated-check:
+    <<: *local_stats
+    entrypoint: ["/bin/sh", "-c", "python3 /opt/pixie/verify.py --aggregate-only && python3 /opt/pixie/integrated_check.py"]
   # Login/status use the same isolated identity, without message/report mounts.
   auth:
     image: pixie-analysis:0.169.0

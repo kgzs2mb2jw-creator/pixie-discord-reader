@@ -36,25 +36,33 @@ test('reuses only protected Pixie credential without keychain call, duplication 
   const { home, profile } = prepared(t), path = join(profile.base, 'bot-token');
   writeFileSync(path, 'SYNTHETIC_PIXIE_SECRET', { mode: 0o600 });
   const before = statSync(path); let keychainCalls = 0;
-  const credential = localCredential(home, { authorized: true, keychain: () => { keychainCalls++; throw new Error('Not expected'); } });
+  const credential = localCredential(home, { keychain: () => { keychainCalls++; throw new Error('Not expected'); } });
   assert.equal(credential.token, 'SYNTHETIC_PIXIE_SECRET'); assert.equal(credential.source, 'protected-pixie-file'); assert.equal(keychainCalls, 0);
   assert.equal(readFileSync(path, 'utf8'), 'SYNTHETIC_PIXIE_SECRET');
   assert.equal(statSync(path).mtimeMs, before.mtimeMs);
   assert.equal(existsSync(join(profile.base, 'data', 'bot-token')), false);
 });
+test('obsolete per-agent authorization options cannot reinstate the removed gate', t => {
+  const { home, profile } = prepared(t);
+  writeFileSync(join(profile.base, 'bot-token'), 'SYNTHETIC_PIXIE_SECRET', { mode: 0o600 });
+  for (const authorized of [undefined, false, true]) {
+    const c = localCredential(home, { authorized, keychain: () => assert.fail('Existing protected file must be reused') });
+    assert.equal(c.source, 'protected-pixie-file'); assert.equal(c.token, 'SYNTHETIC_PIXIE_SECRET');
+  }
+});
 test('credential symlinks and permissive files fail closed, never use another source', t => {
   const { home, profile } = prepared(t), path = join(profile.base, 'bot-token');
   const other = join(home, 'synthetic-secret'); writeFileSync(other, 'SYNTHETIC', { mode: 0o600 });
-  let calls = 0; const options = { authorized: true, keychain: () => { calls++; return 'NOT_SELECTED'; } };
+  let calls = 0; const options = { keychain: () => { calls++; return 'NOT_SELECTED'; } };
   symlinkSync(other, path); assert.throws(() => localCredential(home, options), { code: 'UNSAFE_LOCAL_STATE' });
   unlinkSync(path); writeFileSync(path, 'SYNTHETIC', { mode: 0o644 });
   assert.throws(() => localCredential(home, options), { code: 'UNSAFE_LOCAL_STATE' }); assert.equal(calls, 0);
 });
 test('explicit dedicated-keychain fallback only when existing credential is absent', t => {
   const { home } = prepared(t); let calls = 0;
-  const c = localCredential(home, { authorized: true, keychain: () => { calls++; return 'SYNTHETIC_KEYCHAIN'; } });
+  const c = localCredential(home, { keychain: () => { calls++; return 'SYNTHETIC_KEYCHAIN'; } });
   assert.equal(c.source, 'pixie-macos-keychain'); assert.equal(c.token, 'SYNTHETIC_KEYCHAIN'); assert.equal(calls, 1);
-  assert.throws(() => localCredential(home, { authorized: true, keychain: () => 'INVALID WHITESPACE' }), { code: 'TOKEN_REQUIRED' });
+  assert.throws(() => localCredential(home, { keychain: () => 'INVALID WHITESPACE' }), { code: 'TOKEN_REQUIRED' });
 });
 test('check rejects wrong application before bot/server/channel requests', async t => {
   const { profile, cfg } = prepared(t); const calls = [];
@@ -86,8 +94,10 @@ test('launcher doctor is offline with fake HOME, and normal live gates stay disa
   const run = args => spawnSync(process.execPath, [cli, '--profile', 'test', ...args], { cwd: '/private/tmp', encoding: 'utf8', env: { ...process.env, HOME: home, DISCORD_BOT_TOKEN: 'SYNTHETIC_INHERITED_MUST_IGNORE' } });
   const doctor = run(['doctor']); assert.equal(doctor.status, 2, doctor.stderr); assert.equal(JSON.parse(doctor.stdout).deploymentApproved, false);
   const inv = run(['inventory']); assert.equal(inv.status, 1); assert.equal(JSON.parse(inv.stderr).error.code, 'LIVE_NOT_APPROVED');
-  const check = run(['check']); assert.equal(check.status, 1); assert.equal(JSON.parse(check.stderr).error.code, 'LOCAL_ACCESS_NOT_APPROVED');
-  assert.equal(existsSync(join(profile.base, 'bot-token')), false);
+  const credentialProfile = localProfile('test', home);
+  writeFileSync(join(credentialProfile.base, 'bot-token'), '', { mode: 0o600 });
+  const check = run(['check']); assert.equal(check.status, 1); assert.equal(JSON.parse(check.stderr).error.code, 'TOKEN_REQUIRED');
+  assert.equal(readFileSync(join(profile.base, 'bot-token'), 'utf8'), '');
   const refused = run(['pull', '--config=/other']); assert.equal(refused.status, 1); assert.equal(JSON.parse(refused.stderr).error.code, 'USAGE');
   assert.ok(![doctor.stdout, doctor.stderr, inv.stderr, check.stderr, refused.stderr].join('').includes('SYNTHETIC_INHERITED_MUST_IGNORE'));
 });

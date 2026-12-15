@@ -1,15 +1,14 @@
 # Shared Trueo/Pixie flow
 
-## What was reconciled
-
-Trueo's 2026-11-04 SOV runtime evidence is based on Pixie commit `f9dff9a9143992d2127265b0b40237ea6497a160`. Its five changed modules and six tests were already present, uncommitted, in this checkout. They were preserved and reviewed rather than replaced. The shared base CLI remains compatible with Trueo's narrowly scoped collection-only profile; that exception applies only to its exact application/server pair, never Pixie.
-
-This bridge adds portable `pack` functionality based on Trueo's tested exporter, with no hard-coded Mac paths or Trueo target requirement. Pixie's existing privacy/deletion/retention requirements are unchanged. No approvals or content canary are fabricated, and no live config, credential, bot role or remote deployment is changed.
+The bridge brought paced collection, durable SQLite storage and verified
+compressed exports to both readers while keeping each application's runtime and
+data separate. See the [changelog](../CHANGELOG.md) for changes since the
+original bridge review.
 
 ## Collection and storage
 
 1. Team installs the correct bot and grants the appropriate existing role/channel access; the software never changes permissions.
-2. Operator approves the inventory, Tickets v2 open-ticket rules, content canary, storage and deployment for that specific server. Codex's separate credential-use hold remains enforced.
+2. Operator verifies the storage and bot setup. Pixie production uses automatic inventory and content checks; standard profiles still require manual inventory, ticket rules and a configured canary.
 3. Set `preserveRawMessages: true` **before** the first desired raw collection. Disabled example templates show this setting; existing private configs are not edited by the bridge. Omitted setting retains legacy normalization.
 4. First `pull --start ISO` freezes its end at invocation. Subsequent on-demand `pull` catches up each source's own successful checkpoint; not a rolling-hour limit. Interrupted runs use `resume --run UUID`.
 5. Unique `(guild,source,message)` rows and page/cursor transactions avoid duplicates and skipped failed pages. Completed incremental run membership excludes overlap-only messages. A new guild/time index accelerates bounded cached queries; index construction on a large existing database needs disk/time headroom.
@@ -24,7 +23,7 @@ node src/cli.mjs pull --config /private/reader/config.local.json
 node src/cli.mjs pack --config /private/reader/config.local.json --run RUN_UUID --out /private/reader/data/archives/UNIQUE
 ```
 
-The scoped Mac launcher also supports `pack`, and local/default-local search no longer retrieves credentials or makes application preflight requests. Normal data-access/deployment/ticket gates still apply. Native/auto search and collection still require explicit Codex credential authorization. Grok can use the same repository's base CLI with its separately approved environment; this does not establish a remote connection or shared process/database.
+The scoped Mac launcher also supports `pack`, and local/default-local search no longer retrieves credentials or makes application preflight requests. The selected profile controls collection and cache access. Network operations use the operator-provisioned credential. Each host has its own collector and database.
 
 ## Fidelity and operational limits
 

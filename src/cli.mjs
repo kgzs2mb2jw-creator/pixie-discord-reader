@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { assertLive, Budget, errorResult, fail, id, loadConfig, parseMessageLink, time, windowRange } from './core.mjs';
+import { acceptsPosting, assertLive, Budget, errorResult, fail, id, isPixieCollectionOnly, loadConfig, parseMessageLink, time, windowRange } from './core.mjs';
 import { DiscordReader } from './discord.mjs';
 import { classify, discover, permissionRisk, verifyApplication, verifyContent } from './sources.mjs';
 import { acquireLock, Store, assertSpace } from './store.mjs';
@@ -21,7 +21,7 @@ Only DISCORD_BOT_TOKEN supplies the token. Never pass credentials as arguments.
 
   doctor                   Check configuration, data-directory space and DB settings; no network.
   inventory                Discover channel/thread access metadata; no message bodies.
-  verify-content           Check app flags and the configured ordinary-message canary.
+  verify-content           Check content access (bounded automatic sample in Pixie collection-only mode).
   pull                     On demand: catch up from each source checkpoint through now.
   pull --start ISO         First pull: choose initial history start, remembered afterward.
   pull [--end ISO] [--source ID ...]   Optional fixed end or narrower sources.
@@ -54,6 +54,7 @@ export function options(argv) {
   } });
 }
 function snapshot(config) {
+  if (isPixieCollectionOnly(config)) return undefined;
   if (!config.ticketRules.snapshotFile) return undefined;
   const data = JSON.parse(readFileSync(config.ticketRules.snapshotFile, 'utf8'));
   if (!Array.isArray(data.openSourceIds) || !Array.isArray(data.closedSourceIds ?? [])) fail('INVALID_CONFIG', 'Invalid ticket snapshot.');
@@ -70,11 +71,12 @@ function cachedInventory(store, config, ticketSnapshot) {
       const parent = byId.get(s.parent_id);
       if (parent) { const inherited = classify(parent, config, ticketSnapshot); if (inherited.ticketState !== null || inherited.selection !== 'included') rule = inherited; }
     }
-    if (s.ticketState && rule.ticketState === null && rule.selection === 'included') rule = { selection: 'unknown-ticket', ticketState: 'unknown' };
-    if (s.ancestorIds?.some(a => config.excludedSourceIds.includes(a) || config.ticketRules.transcriptIds.includes(a))) rule = { selection: 'excluded', ticketState: null };
+    if (!isPixieCollectionOnly(config) && s.ticketState && rule.ticketState === null && rule.selection === 'included') rule = { selection: 'unknown-ticket', ticketState: 'unknown' };
+    if (s.ancestorIds?.some(a => config.excludedSourceIds.includes(a) || (!isPixieCollectionOnly(config) && config.ticketRules.transcriptIds.includes(a)))) rule = { selection: 'excluded', ticketState: null };
     // Never reuse an older, more permissive policy for cached export/search.
     // Relaxing an old denial still requires a fresh observed inventory.
-    const unsafe = s.access?.unsafe || (s.access?.bits !== undefined && permissionRisk(s.access.bits, { allowPostingPermissions: config.allowPostingPermissions === true }).unsafe);
+    const unsafe = s.access?.unsafe || (s.access?.bits !== undefined && permissionRisk(s.access.bits, {
+      allowPostingPermissions: acceptsPosting(config), allowElevatedPermissions: isPixieCollectionOnly(config) }).unsafe);
     return { ...s, ...rule, selection: s.access?.readable && !unsafe ? rule.selection : 'inaccessible' };
   }) };
 }
@@ -123,8 +125,8 @@ export async function main(argv = process.argv.slice(2)) {
       store.recordInventory(inventory);
       if (command === 'inventory') result = { ...inventory, status: inventory.issues.length ? 'partial' : 'complete' };
       else {
-        await verifyContent(api, config, inventory);
-        if (command === 'verify-content') result = { status: 'complete', messageContentVerified: true };
+        const contentAccess = await verifyContent(api, config, isPixieCollectionOnly(config) && sources?.length ? { ...inventory, sources: inventory.sources.filter(s => sources.includes(s.id)) } : inventory);
+        if (command === 'verify-content') result = { status: 'complete', messageContentVerified: true, contentAccess };
         else if (command === 'read') { const link = parseMessageLink(o.link, config.guildId); result = await readMessage(api, store, config, inventory, link.channelId, link.messageId, { context: Number(o.context ?? 0) }); }
         else if (command === 'search') result = await search(api, store, config, inventory, { ...windowRange(o), sources, query: o.query, backend: o.backend ?? 'auto', limit: Number(o.limit ?? 100) });
         else {
@@ -132,6 +134,8 @@ export async function main(argv = process.argv.slice(2)) {
             afterId: o['after-id'] ? id(o['after-id']) : undefined, beforeId: o['before-id'] ? id(o['before-id']) : undefined };
           if (command === 'resume' && !o.run) fail('USAGE', 'resume requires --run.');
           result = await collect(api, store, config, request, { ticketSnapshot, inventory, runId: command === 'resume' ? o.run : undefined });
+          result.contentAccess = contentAccess;
+          store.saveReport(result.runId, result);
           const reportFile = join(config.dataDir, 'reports', `${result.runId}-${Date.now()}.json`);
           atomicFile(reportFile, [JSON.stringify(result, null, 2) + '\n']); result.report = reportFile;
           if (o.out) {

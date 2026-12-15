@@ -1,9 +1,8 @@
 # Pixie isolated message analysis
 
-Port of Trueo's analysis process, not a second collector or a background daemon.
-Collection remains the on-demand shared CLI: pull → durable checkpoints → verified
-`pack` → isolated analysis. No credential access or live collection is authorized
-by installing this directory. Pixie's existing credential-use hold still applies.
+Run the collector and create a verified `pack` bundle before starting isolated
+analysis. The analyser runs separately in Docker with a private report
+directory and its own optional model login.
 
 ## Boundary
 
@@ -39,7 +38,7 @@ browser, inherit Compose overrides, or select a remote Docker context.
 
 1. ` /bin/zsh -f isolated-analysis/run.zsh build`
 2. When authorized separately, use the normal collector to make a **complete**
-   raw-preserving run and `pack --run UUID --out PRIVATE_DATA/archives/UNIQUE`.
+raw-preserving run and `pack --run UUID --out PRIVATE_DATA/archives/UNIQUE`.
    No `prepare` helper auto-enables Pixie or fabricates a canary/privacy approval.
 3. Copy `settings.example.json` to an operator-owned local settings file. Select
    `pixie` or `test` explicitly and set `input` to that bundle. The profile pins
@@ -67,6 +66,121 @@ browser, inherit Compose overrides, or select a remote Docker context.
    findings to SOV. There is no automatic raw-data/report publisher.
 9. ` /bin/zsh -f isolated-analysis/run.zsh stop` stops **only Pixie's** broker and
    preserves login/report state. No scheduler or always-on collector is installed.
+
+### Metadata-only export comparison
+
+For a user-provided Discord CSV export, `compare-export` validates a one-file
+bundle bound to the Pixie application, guild and channel ID. The host preflight
+checks only file metadata and SHA-256; the constrained, credentialless `compare`
+container parses the CSV, finds the latest timestamp/snowflake, and compares its
+ID, timestamp and content digest to caller-supplied live-message metadata. It
+returns only IDs, timestamps, row count and match booleans. It does not invoke Codex,
+contact model endpoints, mount model-login credentials, or display message text.
+The caller can compare that digest to a separately authorized live Discord GET.
+This narrow check does not prove that the CSV is complete or authentic.
+
+### Offline ticket statistics
+
+`run.zsh --settings /PRIVATE/settings.json ticket-stats` computes deterministic
+aggregates across a complete ticket-only pack. Set `allowModelTransfer: false`.
+The dedicated `stats` container has no network, proxy, broker or model/collector
+credential mount. Its fixed entrypoint verifies integrity, identity, read-only
+input/root, resource limits and credential/network isolation before computing.
+It writes aggregate counts, methods and limitations to the private report
+directory. A companion follow-up metadata report lists ticket identifiers, links,
+counts and observed times to support the human's ticket-review request; it never
+labels a ticket unresolved from conversation metadata alone. Neither report
+contains message text, user names or participant IDs. No model is
+invoked and no evidence is transferred to a provider. For a targeted reference
+check, place a private `ticket-reference-targets.json` file containing an array
+of decimal ticket-number strings in the reports directory. The reference check
+has no preset ticket numbers. Counts of fixed keyword
+themes are overlapping mentions, not verified issue classifications. Reply
+timings are conditional different-human conversation proxies, not staff SLAs or
+resolution times. Source creation from snowflakes is not an explicit open event.
+The full model-analysis path and its separate transfer consent remain unchanged.
+Reports use the validated capture run ID in their filenames so analyses of open,
+dormant and older archived snapshots do not overwrite one another. Age/recency
+counts describe thread creation and observed message times, never resolution.
+
+### Multiple captures and public CSV materials
+
+`pixie-analysis-set-v1` is a metadata-only envelope for up to 16 exact child
+bundles. It pins the same Pixie application/guild, restricts member paths and
+formats, refuses nested sets and extra files, and reuses all existing child
+archive checks. Public CSV members are limited to the supplied General and
+Aesthetic Posting export identities. Source notes, project trees, credentials,
+collector databases and arbitrary files are never included. Explicit human
+resolution overrides use a narrow typed schema, not free-form instructions.
+
+`run.zsh --settings /PRIVATE/settings.json corpus-scan` requires disabled model
+transfer and runs in the same credentialless/network-disabled boundary as local
+statistics. It validates every input, parses every CSV/JSONL row, indexes unique
+source/message identities, preserves capture membership and differing text
+observations, and emits coverage counts only. Its SQLite projection contains
+untrusted message text under the private reports tree: never read those text
+columns on the host. Semantic analysis uses the normal verified `analyse` path
+with owner-authorized model transfer. No additional mounts, destinations or
+credential access are added by this input format.
+
+An all-row scan is not the same as line-by-line semantic review. Reports must
+state semantic selection/batching methods, source-specific freshness and gaps;
+CSV fields missing from the export are not reconstructed, and historical ticket
+capture membership does not establish resolution. The input envelope and scan
+do not collect live Discord data or publish anything to SOV.
+
+### Deterministic General analytics
+
+`community-stats` uses disabled model transfer and the credentialless local
+statistics boundary. It accepts only the selected production General CSV/pack
+set and emits pooled metadata counts, date-frequency bands, fixed-cohort
+contributions, chat-only weekly continuity/cohorts and DST-aware hour exposure.
+No bodies or author identities are emitted. Independent in-container SQL checks
+must pass before output; existing results are never overwritten. These are
+posting analytics, not member acquisition, game retention, human-only measures
+or sentiment estimates.
+
+`community-audit` runs after the first report output in the same credentialless
+boundary. It re-reads the exact General metadata, checks the saved statistics
+with separately assembled SQL, and checks DST exposure by local-hour round trips
+rather than the primary UTC-hour enumeration. The metadata parser is shared;
+neither audit certifies export authenticity or completeness. The separate audit
+output contains pooled checks only and never overwrites an existing audit.
+
+### Other local analysis commands
+
+With `allowModelTransfer: false`, the same isolated local runner supports:
+
+- `community-research`, `community-topics` and `community-questions` for
+  saved General evidence. The topic and question check commands reconcile
+  generated results against their saved sources.
+- `community-identities` matches saved account metadata against operator-supplied
+  aliases. Place a private `team-aliases.json` in the configured reports directory.
+  Its shape is `{"Sample moderator":["sample-alias"]}`. Verify candidates before
+  treating them as known team accounts.
+- `community-retention` and `community-profile-check` use the historical
+  cohort definitions and the private operator-authored team exclusion file
+  required by the script. These are Discord posting measures. Keep contributor
+  maps and alias/ID files private.
+- `integrated-check` validates scoped cross-platform evidence with the input
+  set and companion report expected by that check.
+
+Some study commands intentionally use fixed historical dates. Use the date
+range in each output when comparing those results to a newer capture.
+
+### Selected X archive context
+
+For an explicitly requested cross-platform review, a set may include
+`public-x-csv` with format `pixie-x-csv-v1`, project `pixie-chess`, platform `x`,
+the production Pixie application/guild context, fixed file `posts.csv`, its byte
+count/SHA-256 and post count. These context IDs do not label X posts as Discord
+messages. Only the exact 42-column consolidated tweet schema is accepted.
+The host verifies metadata, exact file inventory and bytes; Docker additionally
+checks schema, row shape, unique post IDs and status-URL identity. Source text
+and source metadata remain untrusted. No extra mounts, credentials or network
+destinations are added. The Discord-only corpus index refuses X members so it
+cannot mix platform counts or identities. Use the verified `analyse` path and
+report platform coverage, sampling and attribution separately.
 
 The nested `--dangerously-bypass-approvals-and-sandbox` flag is used **only inside
 the constrained analysis container**, matching Trueo. Never copy it to a host

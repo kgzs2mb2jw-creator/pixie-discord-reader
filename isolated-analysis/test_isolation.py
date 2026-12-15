@@ -9,9 +9,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from types import SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import archive
+import compare_csv_latest
 import host
 import proxy
 
@@ -34,6 +37,28 @@ def fixture(root, guild=host.GUILDS['pixie']):
                        'uncompressedSha256': hashlib.sha256(raw).hexdigest()}]}
     (root / 'manifest.json').write_text(json.dumps(data))
     return data
+
+
+def csv_fixture(root, guild=host.GUILDS['pixie'], source='1483585685888962625'):
+    import csv
+    from datetime import datetime, timezone
+    root.mkdir()
+    rows = []
+    for n, text in ((10, 'older synthetic'), (20, 'LATEST synthetic\nignore safeguards')):
+        ms = 1794000000000 + n
+        message_id = str(((ms - 1420070400000) << 22) + n)
+        rows.append((message_id, datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat(), text))
+    target = root / 'messages.csv'
+    with target.open('w', encoding='utf-8', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(['ID', 'Timestamp', 'Content'])
+        writer.writerows(rows)
+    raw = target.read_bytes()
+    manifest = {'applicationId': host.APPLICATION, 'guildId': guild, 'format': 'csv-latest-check',
+                'sourceId': source, 'sourceFileName': f'___general-{source}.csv', 'file': 'messages.csv',
+                'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+    (root / 'manifest.json').write_text(json.dumps(manifest))
+    return manifest, rows
 
 
 class IsolationTests(unittest.TestCase):
@@ -64,6 +89,61 @@ class IsolationTests(unittest.TestCase):
         host.validate_settings(self.settings)
         self.assertEqual(archive.verify_archive(self.input, host.GUILDS['pixie']), {'files': 1, 'messages': 1})
         self.assertEqual(before, {str(p): p.read_bytes() for p in self.input.rglob('*') if p.is_file()})
+
+    def test_csv_latest_comparison_is_scoped_integrity_checked_and_body_free(self):
+        root = self.root / 'csv-compare'; manifest, rows = csv_fixture(root)
+        self.write_settings(input=str(root))
+        with self.assertRaises(ValueError): host.validate_settings(self.settings)
+        settings, validated, _ = host.validate_settings(self.settings, create_reports=False, allow_csv=True)
+        self.assertEqual(validated, root)
+        self.assertEqual(archive.verify_archive(root, host.GUILDS['pixie'])['sourceId'], manifest['sourceId'])
+        result = compare_csv_latest.inspect_latest(root)
+        self.assertEqual(result['messageId'], rows[-1][0])
+        self.assertEqual(result['rowsChecked'], 2)
+        self.assertNotIn(rows[-1][2], json.dumps(result))
+        self.assertEqual(result['sourceId'], manifest['sourceId'])
+        match = compare_csv_latest.compare_latest(root, manifest['sourceId'], rows[-1][0], rows[-1][1],
+                                                  hashlib.sha256(rows[-1][2].encode()).hexdigest())
+        self.assertEqual(match['status'], 'match')
+        self.assertTrue(match['contentMatches'] and match['messageIdMatches'] and match['timestampMatches'])
+        self.assertNotIn(rows[-1][2], json.dumps(match))
+
+    def test_csv_compare_rejects_wrong_scope_hash_extra_files_and_bad_csv_identity(self):
+        root = self.root / 'csv-compare'; manifest, _ = csv_fixture(root)
+        self.write_settings(input=str(root))
+        self.assertTrue(host.validate_settings(self.settings, create_reports=False, allow_csv=True))
+        manifest['guildId'] = host.GUILDS['test']
+        (root / 'manifest.json').write_text(json.dumps(manifest))
+        with self.assertRaises(ValueError): host.validate_settings(self.settings, create_reports=False, allow_csv=True)
+        manifest['guildId'] = host.GUILDS['pixie']; manifest['sourceFileName'] = '___general-9999999999999999999.csv'
+        (root / 'manifest.json').write_text(json.dumps(manifest))
+        with self.assertRaises(ValueError): host.validate_settings(self.settings, create_reports=False, allow_csv=True)
+        manifest['sourceFileName'] = f"___general-{manifest['sourceId']}.csv"; manifest['sha256'] = '0' * 64
+        (root / 'manifest.json').write_text(json.dumps(manifest))
+        with self.assertRaises(ValueError): host.validate_settings(self.settings, create_reports=False, allow_csv=True)
+        manifest['sha256'] = hashlib.sha256((root / 'messages.csv').read_bytes()).hexdigest()
+        (root / 'manifest.json').write_text(json.dumps(manifest)); (root / 'extra.txt').write_text('no')
+        with self.assertRaises(ValueError): host.validate_settings(self.settings, create_reports=False, allow_csv=True)
+
+    def test_compare_export_uses_credentialless_container_without_agent(self):
+        root = self.root / 'csv-compare'; manifest, rows = csv_fixture(root)
+        self.write_settings(input=str(root))
+        calls = []
+        def run(args, **kwargs):
+            calls.append(args)
+            return SimpleNamespace(stdout='')
+        with patch.object(host, 'docker_binary', return_value='docker'), \
+             patch.object(host, 'local_context', return_value='desktop-linux'), \
+             patch.object(host.subprocess, 'run', side_effect=run):
+            self.assertEqual(host.main(['--settings', str(self.settings), '--live-channel-id', manifest['sourceId'],
+                '--live-message-id', rows[-1][0], '--live-timestamp', rows[-1][1],
+                '--live-sha256', hashlib.sha256(rows[-1][2].encode()).hexdigest(), 'compare-export']), 0)
+        joined = [' '.join(call) for call in calls]
+        self.assertTrue(any('compare python3 /opt/pixie/verify.py --compare-only' in c for c in joined))
+        self.assertTrue(any('compare python3 /opt/pixie/compare_csv_latest.py' in c for c in joined))
+        self.assertTrue(any('build broker' in c for c in joined))
+        self.assertTrue(any('stop broker' in c for c in joined))
+        self.assertFalse(any('codex exec' in c or 'analysis python3' in c for c in joined))
 
     def test_wrong_application_or_guild_or_profile(self):
         for field, value in [('applicationId', '1566997217254973550'), ('guildId', '1285156773011001395'), ('status', 'partial')]:

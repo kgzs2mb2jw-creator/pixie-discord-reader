@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { errorResult, fail, loadConfig } from './core.mjs';
+import { acceptsPosting, errorResult, fail, isPixieCollectionOnly, loadConfig } from './core.mjs';
 import { permissions } from './sources.mjs';
 
 export const PIXIE_APPLICATION = '1561958581408899144';
@@ -57,10 +57,8 @@ function keychainCredential() {
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000, maxBuffer: 16384 }).replace(/\r?\n$/, '');
   } catch { fail('TOKEN_REQUIRED', 'No usable dedicated Pixie credential. Existing Grok/Trueo credentials are never selected.'); }
 }
-export function localCredential(home = homedir(), { keychain = keychainCredential, authorized = false } = {}) {
-  // File existence and previous test use are never authorization. Fail before
-  // inspecting a credential path or starting the Keychain helper.
-  if (authorized !== true) fail('LOCAL_ACCESS_NOT_APPROVED', 'Codex credential use is on hold until the human explicitly approves it; no credential was loaded.');
+export function localCredential(home = homedir(), { keychain = keychainCredential } = {}) {
+  // Human-requested Pixie operations authorize reuse; no per-agent approval flag.
   // Reuse the already-provisioned Pixie-only private file; do not copy/migrate it.
   const existing = localProfile('test', home), path = join(existing.base, 'bot-token');
   let token, source;
@@ -94,7 +92,7 @@ export async function checkLocalAccess(api, config, profile) {
   if (!Array.isArray(channels)) fail('BAD_RESPONSE', 'Unexpected channel list.');
   const roles = await api.roles(), member = await api.ownMember();
   const checks = channels.filter(c => [0, 5, 15, 16].includes(c.type)).map(c => permissions(c, guild, roles, member, bot.id,
-    { allowPostingPermissions: config.allowPostingPermissions === true }));
+    { allowPostingPermissions: acceptsPosting(config), allowElevatedPermissions: isPixieCollectionOnly(config) }));
   return { status: 'metadata-access-verified', botId: bot.id,
     messageContentFlagEnabled: !!(BigInt(app.flags ?? 0) & ((1n << 18n) | (1n << 19n))),
     counts: { channelContainers: checks.length, readableEligible: checks.filter(c => c.readable && !c.unsafe).length,

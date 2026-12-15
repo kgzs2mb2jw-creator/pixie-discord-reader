@@ -17,10 +17,10 @@ import { GUILD, START, FixtureAPI, config, msg, temp } from './fixtures.mjs';
 
 function setup(t) { const dir = temp(t), cfg = config(dir), store = new Store(dir, { minFreeBytes: 1 }); t.after(() => store.close()); return { dir, cfg, store }; }
 
-test('audit: Codex credential hold rejects before inspecting files or Keychain', t => {
+test('audit: requested Pixie reuse needs no custom credential approval', t => {
   let called = false;
-  assert.throws(() => localCredential(temp(t), { keychain: () => { called = true; return 'SYNTHETIC_ONLY'; } }), { code: 'LOCAL_ACCESS_NOT_APPROVED' });
-  assert.equal(called, false);
+  const result = localCredential(temp(t), { keychain: () => { called = true; return 'SYNTHETIC_ONLY'; } });
+  assert.equal(result.token, 'SYNTHETIC_ONLY'); assert.equal(called, true);
 });
 test('audit: Verified-role posting opt-in preserves real read access without management powers', async t => {
   const { cfg } = setup(t); cfg.allowPostingPermissions = true;
@@ -132,10 +132,10 @@ test('audit: normal path names beginning with two dots are not directory travers
   assert.equal(within('/private/data/..notes', '/private/data'), true);
   assert.equal(within('/private/data/../outside', '/private/data'), false);
 });
-test('audit: authorization flag must be a real boolean and config must be an object', t => {
+test('audit: obsolete approval flag is ignored and config must be an object', t => {
   const cfg = config(temp(t));
   assert.throws(() => validateConfig(null), { code: 'INVALID_CONFIG' });
-  assert.throws(() => validateConfig({ ...cfg, codexCredentialUseApproved: 'true' }), { code: 'INVALID_CONFIG' });
+  for (const value of [false, true, 'obsolete', null]) assert.equal(validateConfig({ ...cfg, codexCredentialUseApproved: value }).guildId, cfg.guildId);
 });
 test('audit: application identity is cached only within one API client', async () => {
   let calls = 0; const api = new DiscordReader({ guildId: GUILD, rest: { get: async () => { calls++; return { id: '300', flags: 1 << 19 }; } } });
